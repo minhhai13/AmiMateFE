@@ -22,11 +22,15 @@ void main() {
       ),
       (
         statusCode: 200,
-        body: '{"items":[{"chatId":"session-1","lastMessageAt":"2026-10-13T09:30:00.123Z","turnCount":1}],"page":0,"size":50,"totalElements":1,"hasNext":false}',
+        body: '{"items":[{"chatId":7,"title":null,"occurredAt":"2026-10-13T09:30:00.123Z","messageCount":2}],"hasMore":false}',
       ),
       (
         statusCode: 200,
-        body: '{"items":[{"id":1,"deviceId":"2496934","sessionId":"session-1","clientMessageId":"client-1","userMessage":"Hôm nay thời tiết thế nào?","botResponse":"Hôm nay trời nắng nhẹ bé nhé.","createdAt":"2026-10-13T09:30:00.123Z"}],"page":0,"size":50,"totalElements":1,"hasNext":false}',
+        body: '{"status":"COOLDOWN","newChats":0,"pendingChats":0,"chats":{"items":[{"chatId":7,"title":null,"occurredAt":"2026-10-13T09:30:00.123Z","messageCount":2}],"hasMore":false}}',
+      ),
+      (
+        statusCode: 200,
+        body: '{"items":[{"messageId":2,"role":"ASSISTANT","content":"Hôm nay trời nắng nhẹ bé nhé.","createdAt":"2026-10-13T09:30:01Z"},{"messageId":1,"role":"USER","content":"Hôm nay thời tiết thế nào?","createdAt":"2026-10-13T09:30:00Z"}],"hasMore":false}',
       ),
     ]);
     final dio = _createDashboardDio(adapter);
@@ -49,23 +53,21 @@ void main() {
 
     await tester.tap(find.byKey(const Key('device-2496934')));
     await tester.pumpAndSettle();
-    expect(find.text('Cuộc trò chuyện session-1'), findsOneWidget);
+    expect(find.text('Cuộc trò chuyện 7'), findsOneWidget);
     expect(
       find.text('Robot Ami'),
       findsOneWidget,
     ); // header dùng tên robot, không phải ID
     expect(find.text('2496934'), findsNothing);
-    expect(adapter.requests.last.path, 'logs/sessions');
+    expect(adapter.requests[1].path, 'devices/2496934/chats');
+    expect(adapter.requests[2].path, 'devices/2496934/sync');
 
-    await tester.tap(find.byKey(const Key('chat-session-session-1')));
+    await tester.tap(find.byKey(const Key('chat-tile-7')));
     await tester.pumpAndSettle();
     expect(find.text('Hôm nay thời tiết thế nào?'), findsOneWidget);
     expect(find.text('Hôm nay trời nắng nhẹ bé nhé.'), findsOneWidget);
-    expect(adapter.requests.last.path, 'logs');
-    expect(adapter.requests.last.queryParameters['deviceId'], '2496934');
-    expect(adapter.requests.last.queryParameters['sessionId'], 'session-1');
-    expect(adapter.requests.last.queryParameters['page'], 0);
-    expect(adapter.requests.last.queryParameters['size'], 50);
+    expect(adapter.requests.last.path, 'devices/2496934/chats/7/messages');
+    expect(adapter.requests.last.queryParameters, isEmpty);
 
     dio.close(force: true);
   });

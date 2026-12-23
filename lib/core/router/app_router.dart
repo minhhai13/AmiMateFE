@@ -98,7 +98,7 @@ GoRouter createAppRouter({Ref? ref}) {
         name: AppRouteNames.chatConversation,
         builder: (context, state) => ChatConversationScreen(
           deviceId: state.pathParameters['deviceId']!,
-          chatId: state.pathParameters['chatId']!,
+          chatId: int.tryParse(state.pathParameters['chatId']!),
           title: state.extra is String ? state.extra as String : null,
         ),
       ),

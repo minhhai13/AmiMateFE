@@ -5,7 +5,11 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../application/chat_history_controller.dart';
+import '../../../../core/network/api_failure.dart';
+import '../../application/chat_list_controller.dart';
+import '../../data/models/chat_summary.dart';
+import '../../data/models/sync_result.dart';
+import '../widgets/chat_error_view.dart';
 
 class ChatHistoryScreen extends ConsumerStatefulWidget {
   const ChatHistoryScreen({required this.deviceId, this.deviceName, super.key});
@@ -20,88 +24,160 @@ class ChatHistoryScreen extends ConsumerStatefulWidget {
 class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
   static const double _loadMoreThreshold = 240;
 
-  final ScrollController _scrollController = ScrollController();
+  late final _provider = chatListProvider(widget.deviceId);
+  final _scrollController = ScrollController();
+  late final AppLifecycleListener _lifecycle;
+
+  /// Để đo vị trí từng chat trên màn hình khi có chat mới chèn vào phía trên.
+  final _tileKeys = <int, GlobalKey>{};
   bool _isSyncing = false;
 
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        if (ModalRoute.isCurrentOf(context) ?? true) unawaited(_autoSync());
+      },
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) => _autoSync());
   }
 
   @override
   void dispose() {
-    _scrollController
-      ..removeListener(_onScroll)
-      ..dispose();
+    _lifecycle.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
   void _onScroll() {
-    if (!_scrollController.hasClients) return;
     final position = _scrollController.position;
     if (position.userScrollDirection != ScrollDirection.idle &&
         position.extentAfter < _loadMoreThreshold) {
-      unawaited(
-        ref.read(chatSessionsProvider(widget.deviceId).notifier).loadMore(),
-      );
+      unawaited(ref.read(_provider.notifier).loadMore());
     }
   }
 
-  Future<void> _syncFromXiaozhi() async {
-    if (_isSyncing) return;
+  /// Chờ dữ liệu đã lưu hiện ra trước, rồi mới đồng bộ ngầm. Máy chủ tự giới hạn 5 phút một lần.
+  Future<void> _autoSync() async {
+    if (!mounted) return;
+    try {
+      await ref.read(_provider.future);
+    } on ApiFailure {
+      return; // màn hình đang hiện lỗi và nút "Thử lại"
+    }
+    await _sync(auto: true);
+  }
+
+  Future<void> _sync({required bool auto}) async {
+    if (!mounted || _isSyncing) return;
     setState(() => _isSyncing = true);
     try {
-      final result = await ref
-          .read(chatSessionsProvider(widget.deviceId).notifier)
-          .syncFromXiaozhi();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              'Đồng bộ xong: thêm ${result.logsImported} lượt chat, '
-              'bỏ qua ${result.logsSkipped} lượt đã có.',
-            ),
-          ),
-        );
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(error.toString())));
+      final result = await ref.read(_provider.notifier).sync(auto: auto);
+      if (result != null) _showMessage(_describe(result, auto: auto));
+    } on ApiFailure catch (failure) {
+      _showMessage(failure.message);
     } finally {
       if (mounted) setState(() => _isSyncing = false);
     }
   }
 
+  /// null là không cần báo gì: tự đồng bộ mà không có gì mới thì không làm phiền.
+  static String? _describe(SyncResult result, {required bool auto}) {
+    return switch (result.status) {
+      SyncStatus.updated => 'Đã cập nhật',
+      SyncStatus.partial =>
+        'Còn ${result.pendingChats} đoạn chat chưa tải, kéo để thử lại',
+      SyncStatus.noChange => auto ? null : 'Không có cuộc trò chuyện mới',
+      SyncStatus.cooldown => auto ? null : 'Vừa cập nhật',
+    };
+  }
+
+  void _showMessage(String? message) {
+    if (message == null || !mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _retry() {
+    ref.invalidate(_provider);
+    unawaited(_autoSync());
+  }
+
+  Future<void> _open(ChatSummary chat) async {
+    await context.pushNamed(
+      'chat-conversation',
+      pathParameters: {'deviceId': widget.deviceId, 'chatId': '${chat.chatId}'},
+      extra: chat.displayTitle,
+    );
+    if (mounted && chat.messageCount == null) {
+      await ref.read(_provider.notifier).reloadChat(chat.chatId);
+    }
+  }
+
+  double? _topOf(int chatId) {
+    final box = _tileKeys[chatId]?.currentContext?.findRenderObject();
+    return box is RenderBox && box.attached
+        ? box.localToGlobal(Offset.zero).dy
+        : null;
+  }
+
+  /// Có chat mới chèn lên trên khi đang cuộn dở: giữ nguyên chỗ đang xem.
+  void _holdPosition(ChatListState? previous, ChatListState? next) {
+    if (previous == null ||
+        next == null ||
+        previous.items.isEmpty ||
+        next.items.isEmpty ||
+        previous.items.first.chatId == next.items.first.chatId ||
+        !_scrollController.hasClients ||
+        _scrollController.offset <= 0) {
+      return;
+    }
+    for (final chat in previous.items) {
+      final before = _topOf(chat.chatId);
+      if (before == null || before < 0) continue;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final after = mounted ? _topOf(chat.chatId) : null;
+        if (after != null && after != before) {
+          _scrollController.position.correctBy(after - before);
+          _scrollController.position.notifyListeners();
+        }
+      });
+      return;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final sessions = ref.watch(chatSessionsProvider(widget.deviceId));
-    final controller = ref.read(chatSessionsProvider(widget.deviceId).notifier);
+    ref.listen(
+      _provider,
+      (previous, next) => _holdPosition(previous?.value, next.value),
+    );
+    final chats = ref.watch(_provider);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Các cuộc trò chuyện'),
         actions: [
           IconButton(
-            key: const Key('chat-history-sync-xiaozhi'),
-            tooltip: 'Đồng bộ lịch sử Xiaozhi',
-            onPressed: _isSyncing ? null : _syncFromXiaozhi,
+            key: const Key('chat-history-sync'),
+            tooltip: 'Kiểm tra cuộc trò chuyện mới',
+            onPressed: _isSyncing ? null : () => _sync(auto: false),
             icon: _isSyncing
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
+                ? const SizedBox.square(
+                    dimension: 20,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.sync),
           ),
         ],
       ),
-      body: sessions.when(
+      body: chats.when(
+        skipLoadingOnRefresh: false,
         data: (data) => RefreshIndicator(
-          onRefresh: controller.refresh,
+          onRefresh: () => _sync(auto: false),
           child: CustomScrollView(
             controller: _scrollController,
             physics: const AlwaysScrollableScrollPhysics(),
@@ -109,51 +185,25 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
               SliverToBoxAdapter(
                 child: _DeviceHeader(
                   title: widget.deviceName ?? widget.deviceId,
-                  sessionCount: data.totalElements,
                 ),
               ),
               if (data.items.isEmpty)
                 const SliverFillRemaining(
                   hasScrollBody: false,
-                  child: _EmptySessions(),
+                  child: _EmptyChats(),
                 )
               else
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-                  sliver: SliverList.separated(
+                  sliver: SliverList.builder(
                     itemCount: data.items.length,
                     itemBuilder: (context, index) {
-                      final session = data.items[index];
-                      return Card(
-                        key: Key('chat-session-${session.chatId}'),
-                        clipBehavior: Clip.antiAlias,
-                        child: ListTile(
-                          leading: const CircleAvatar(
-                            child: Icon(Icons.chat_bubble_outline),
-                          ),
-                          title: Text(
-                            session.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          subtitle: Text(
-                            '${session.turnCount} lượt chat · '
-                            '${_formatDate(session.lastMessageAt)}',
-                          ),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () => context.pushNamed(
-                            'chat-conversation',
-                            pathParameters: {
-                              'deviceId': widget.deviceId,
-                              'chatId': session.chatId,
-                            },
-                            extra: session.title,
-                          ),
-                        ),
+                      final chat = data.items[index];
+                      return KeyedSubtree(
+                        key: _tileKeys.putIfAbsent(chat.chatId, GlobalKey.new),
+                        child: _ChatTile(chat: chat, onTap: () => _open(chat)),
                       );
                     },
-                    separatorBuilder: (context, index) =>
-                        const SizedBox(height: 2),
                   ),
                 ),
               if (data.isLoadingMore)
@@ -165,26 +215,24 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
                 )
               else if (data.loadMoreError != null)
                 SliverToBoxAdapter(
-                  child: Center(
-                    child: TextButton(
-                      onPressed: controller.loadMore,
-                      child: Text('Tải thêm thất bại: ${data.loadMoreError}'),
+                  child: TextButton(
+                    onPressed: () =>
+                        ref.read(_provider.notifier).loadMore(retry: true),
+                    child: Text(
+                      'Chưa tải được chat cũ hơn: ${data.loadMoreError} '
+                      'Chạm để thử lại.',
+                      textAlign: TextAlign.center,
                     ),
-                  ),
-                )
-              else if (data.hasNext)
-                const SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.all(20),
-                    child: Center(child: Text('Cuộn xuống để xem chat cũ hơn')),
                   ),
                 ),
             ],
           ),
         ),
-        error: (error, stackTrace) => _SessionsError(
-          message: error.toString(),
-          onRetry: controller.refresh,
+        error: (error, _) => ChatErrorView(
+          title: 'Chưa tải được danh sách chat',
+          message: '$error',
+          onRetry: _retry,
+          retryKey: const Key('chat-history-retry'),
         ),
         loading: () => const Center(
           child: CircularProgressIndicator(key: Key('chat-history-loading')),
@@ -192,22 +240,49 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
       ),
     );
   }
+}
 
-  static String _formatDate(DateTime dateTime) {
-    final local = dateTime.toLocal();
-    final day = local.day.toString().padLeft(2, '0');
-    final month = local.month.toString().padLeft(2, '0');
-    final hour = local.hour.toString().padLeft(2, '0');
-    final minute = local.minute.toString().padLeft(2, '0');
-    return '$day/$month/${local.year} lúc $hour:$minute';
+class _ChatTile extends StatelessWidget {
+  const _ChatTile({required this.chat, required this.onTap});
+
+  final ChatSummary chat;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final count = chat.messageCount;
+    return Card(
+      key: Key('chat-tile-${chat.chatId}'),
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        leading: const CircleAvatar(child: Icon(Icons.chat_bubble_outline)),
+        title: Text(
+          chat.displayTitle,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        subtitle: Text(
+          '${count == null ? 'Chưa tải' : '$count tin nhắn'} · '
+          '${_formatDate(chat.occurredAt)}',
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: onTap,
+      ),
+    );
+  }
+
+  static String _formatDate(DateTime value) {
+    final local = value.toLocal();
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(local.day)}/${two(local.month)}/${local.year} '
+        'lúc ${two(local.hour)}:${two(local.minute)}';
   }
 }
 
 class _DeviceHeader extends StatelessWidget {
-  const _DeviceHeader({required this.title, required this.sessionCount});
+  const _DeviceHeader({required this.title});
 
   final String title;
-  final int sessionCount;
 
   @override
   Widget build(BuildContext context) {
@@ -216,14 +291,14 @@ class _DeviceHeader extends StatelessWidget {
       child: ListTile(
         leading: const Icon(Icons.smart_toy_outlined, color: Color(0xFF1677D2)),
         title: Text(title),
-        subtitle: Text('$sessionCount cuộc trò chuyện'),
+        subtitle: const Text('Cuộc trò chuyện sẽ hiện sau khi bé nói xong'),
       ),
     );
   }
 }
 
-class _EmptySessions extends StatelessWidget {
-  const _EmptySessions();
+class _EmptyChats extends StatelessWidget {
+  const _EmptyChats();
 
   @override
   Widget build(BuildContext context) {
@@ -245,44 +320,12 @@ class _EmptySessions extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             const Text(
-              'Nhấn đồng bộ để tải các cuộc trò chuyện từ Xiaozhi.',
+              'Kéo xuống để kiểm tra lại.',
               textAlign: TextAlign.center,
             ),
           ],
         ),
       ),
-    );
-  }
-}
-
-class _SessionsError extends StatelessWidget {
-  const _SessionsError({required this.message, required this.onRetry});
-
-  final String message;
-  final Future<void> Function() onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.all(24),
-      children: [
-        const Icon(Icons.error_outline, size: 48),
-        const SizedBox(height: 12),
-        Text(
-          'Chưa tải được danh sách chat',
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        const SizedBox(height: 8),
-        Text(message, textAlign: TextAlign.center),
-        const SizedBox(height: 20),
-        OutlinedButton(
-          key: const Key('chat-history-retry'),
-          onPressed: onRetry,
-          child: const Text('Thử lại'),
-        ),
-      ],
     );
   }
 }
