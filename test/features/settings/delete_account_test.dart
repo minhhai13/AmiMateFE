@@ -108,7 +108,22 @@ void main() {
     await tester.tap(submit);
     await tester.pumpAndSettle();
     expectSignedOut();
+    expect(find.text('Đã xóa tài khoản.'), findsNothing);
+    expect(find.textContaining('tài khoản chưa bị xóa'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an expired session is not reported as a deleted account', (
+    tester,
+  ) async {
+    onDelete = (_) => failure(401, 'Sai Token hoặc chưa đăng nhập!');
+    await openDialog(tester);
+    await tester.enterText(password, 'password1');
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expectSignedOut();
+    expect(find.text('Đã xóa tài khoản.'), findsNothing);
+    expect(find.textContaining('tài khoản chưa bị xóa'), findsOneWidget);
   });
 
   testWidgets('cannot submit twice or leave while waiting', (tester) async {

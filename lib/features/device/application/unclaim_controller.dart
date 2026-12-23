@@ -11,21 +11,20 @@ final unclaimControllerProvider =
     );
 
 class UnclaimController extends EraseController {
-  /// true khi robot không còn thuộc tài khoản này.
-  Future<bool> unclaim(
+  Future<EraseResult> unclaim(
     String deviceId,
     String password, {
     required bool deleteHistory,
   }) async {
     final devices = ref.read(deviceRepositoryProvider);
-    final removed = await run(
+    final result = await run(
       () => devices.unclaim(deviceId, password, deleteHistory: deleteHistory),
       goneStatus: 404,
     );
-    if (removed && ref.mounted) {
+    if (result != EraseResult.notFinished && ref.mounted) {
       ref.invalidate(chatListProvider(deviceId));
       ref.invalidate(chatConversationProvider);
     }
-    return removed;
+    return result;
   }
 }

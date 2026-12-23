@@ -14,8 +14,7 @@ final deleteAccountControllerProvider =
     );
 
 class DeleteAccountController extends EraseController {
-  /// true khi tài khoản không còn trên máy chủ.
-  Future<bool> delete(String password) {
+  Future<EraseResult> delete(String password) {
     final account = ref.read(accountRepositoryProvider);
     return run(() => account.delete(password), goneStatus: 401);
   }

@@ -1,21 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/erase/erase_controller.dart';
 import '../../../../core/erase/erase_progress_view.dart';
 import '../../application/unclaim_controller.dart';
 import '../../data/models/device_response.dart';
 
-/// Trả về true nếu robot đã được gỡ.
-Future<bool> showUnclaimDialog(
+Future<EraseResult> showUnclaimDialog(
   BuildContext context,
   DeviceResponse device,
 ) async {
-  final removed = await showDialog<bool>(
+  final result = await showDialog<EraseResult>(
     context: context,
     barrierDismissible: false,
     builder: (_) => _UnclaimDialog(device: device),
   );
-  return removed ?? false;
+  return result ?? EraseResult.notFinished;
 }
 
 class _UnclaimDialog extends ConsumerStatefulWidget {
@@ -52,14 +52,16 @@ class _UnclaimDialogState extends ConsumerState<_UnclaimDialog> {
       return;
     }
     setState(() => _missingPassword = null);
-    final removed = await ref
+    final result = await ref
         .read(unclaimControllerProvider.notifier)
         .unclaim(
           widget.device.deviceId,
           _password.text,
           deleteHistory: deleteHistory,
         );
-    if (removed && mounted) Navigator.of(context).pop(true);
+    if (result != EraseResult.notFinished && mounted) {
+      Navigator.of(context).pop(result);
+    }
   }
 
   @override

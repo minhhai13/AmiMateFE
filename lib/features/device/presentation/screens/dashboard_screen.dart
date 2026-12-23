@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/erase/erase_controller.dart';
 import '../../../../core/network/api_failure.dart';
 import '../../../../core/router/app_router.dart';
 import '../../application/device_controller.dart';
@@ -72,11 +73,19 @@ class DashboardScreen extends ConsumerWidget {
     WidgetRef ref,
     DeviceResponse device,
   ) async {
-    final removed = await showUnclaimDialog(context, device);
-    if (!removed || !context.mounted) return;
+    final result = await showUnclaimDialog(context, device);
+    if (result == EraseResult.notFinished || !context.mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text('Đã gỡ liên kết robot.')));
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            result == EraseResult.finished
+                ? 'Đã gỡ liên kết robot.'
+                : 'Robot không còn liên kết với tài khoản này.',
+          ),
+        ),
+      );
     await ref.read(deviceListProvider.notifier).reload();
   }
 

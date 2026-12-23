@@ -292,6 +292,32 @@ void main() {
     await tester.tap(submit);
     await tester.pumpAndSettle();
     expect(find.text('Chưa có thiết bị nào'), findsOneWidget);
+    expect(
+      find.text('Robot không còn liên kết với tài khoản này.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a busy robot is retried between rounds', (tester) async {
+    final replies = [
+      progress(9),
+      failure(409, 'Robot đang được cập nhật.'),
+      failure(409, 'Robot đang được cập nhật.'),
+      progress(0),
+    ];
+    onUnclaim = (_) {
+      final reply = replies.removeAt(0);
+      owned = replies.isNotEmpty;
+      return reply;
+    };
+    await pumpApp(tester);
+    await openDialog(tester);
+    await choose(tester, erase);
+    await tester.enterText(password, 'password1');
+    await tester.tap(submit);
+    await tester.pumpAndSettle(const Duration(milliseconds: 500));
+    expect(replies, isEmpty);
+    expect(find.text('Chưa có thiết bị nào'), findsOneWidget);
   });
 
   testWidgets('cannot submit twice or close while waiting', (tester) async {

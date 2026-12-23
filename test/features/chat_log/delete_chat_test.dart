@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/chat_test_app.dart';
@@ -179,5 +180,43 @@ void main() {
     expect(tile(next), findsOneWidget);
     expect((tester.getTopLeft(tile(next)).dy - top).abs(), lessThan(100));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('older chats keep loading when deletions shorten the list', (
+    tester,
+  ) async {
+    stored = [for (var id = 36; id > 0; id--) id];
+    final app = ChatTestApp(tester, createApi());
+    await app.start();
+    await app.openList();
+    for (var id = 36; id > 26; id--) {
+      await delete(tester, id);
+      await tester.pumpAndSettle();
+    }
+    for (var id = 26; id > 0; id--) {
+      if (tile(id).evaluate().isEmpty) break;
+      await delete(tester, id);
+      await tester.pumpAndSettle();
+    }
+    expect(stored, isEmpty);
+    expect(find.text('Chưa có cuộc trò chuyện'), findsOneWidget);
+  });
+
+  testWidgets('screen readers get a delete action', (tester) async {
+    final handle = tester.ensureSemantics();
+    final app = ChatTestApp(tester, createApi());
+    await app.start();
+    await app.openList();
+    final node = tester.getSemantics(
+      find.descendant(of: tile(2), matching: find.byType(ListTile)),
+    );
+    const action = CustomSemanticsAction(label: 'Xóa cuộc trò chuyện');
+    tester.semantics.customAction(
+      find.semantics.byPredicate((n) => n.id == node.id),
+      action,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('chat-action-delete')), findsOneWidget);
+    handle.dispose();
   });
 }

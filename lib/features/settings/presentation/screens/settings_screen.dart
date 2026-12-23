@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/erase/erase_controller.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../auth/application/auth_controller.dart';
 import '../widgets/delete_account_dialog.dart';
@@ -95,12 +96,26 @@ class SettingsScreen extends ConsumerWidget {
 
   Future<void> _deleteAccount(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.of(context);
-    final auth = ref.read(authControllerProvider.notifier);
-    if (!await showDeleteAccountDialog(context)) return;
-    await auth.signOut();
+    final container = ProviderScope.containerOf(context, listen: false);
+    final result = await showDeleteAccountDialog(context);
+    if (result == EraseResult.finished) {
+      await container.read(authControllerProvider.notifier).signOut();
+    } else if (container.read(authControllerProvider).status !=
+        AuthSessionStatus.unauthenticated) {
+      return;
+    }
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text('Đã xóa tài khoản.')));
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            result == EraseResult.finished
+                ? 'Đã xóa tài khoản.'
+                : 'Phiên đăng nhập đã kết thúc. Nếu bạn vẫn đăng nhập được thì '
+                      'tài khoản chưa bị xóa.',
+          ),
+        ),
+      );
   }
 
   Future<void> _confirmSignOut(BuildContext context, WidgetRef ref) async {

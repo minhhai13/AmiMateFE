@@ -151,7 +151,15 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
       deviceId: widget.deviceId,
       chat: chat,
     );
-    if (deleted) _showMessage('Đã xóa cuộc trò chuyện');
+    if (!deleted || !mounted) return;
+    _showMessage('Đã xóa cuộc trò chuyện');
+    // Danh sách ngắn hơn màn hình thì không cuộn được nữa để tải chat cũ hơn.
+    await WidgetsBinding.instance.endOfFrame;
+    if (mounted &&
+        _scrollController.hasClients &&
+        _scrollController.position.extentAfter < _loadMoreThreshold) {
+      await ref.read(_provider.notifier).loadMore();
+    }
   }
 
   /// Đổi vị trí khi danh sách đang trôi sẽ làm nó giật, nên chờ dừng hẳn.
@@ -342,20 +350,26 @@ class _ChatTile extends StatelessWidget {
     return Card(
       key: Key('chat-tile-${chat.chatId}'),
       clipBehavior: Clip.antiAlias,
-      child: ListTile(
-        leading: const CircleAvatar(child: Icon(Icons.chat_bubble_outline)),
-        title: Text(
-          chat.displayTitle,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
+      child: Semantics(
+        customSemanticsActions: {
+          const CustomSemanticsAction(label: 'Xóa cuộc trò chuyện'):
+              onLongPress,
+        },
+        child: ListTile(
+          leading: const CircleAvatar(child: Icon(Icons.chat_bubble_outline)),
+          title: Text(
+            chat.displayTitle,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          subtitle: Text(
+            '${count == null ? 'Chưa tải' : '$count tin nhắn'} · '
+            '${_formatDate(chat.occurredAt)}',
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: onTap,
+          onLongPress: onLongPress,
         ),
-        subtitle: Text(
-          '${count == null ? 'Chưa tải' : '$count tin nhắn'} · '
-          '${_formatDate(chat.occurredAt)}',
-        ),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: onTap,
-        onLongPress: onLongPress,
       ),
     );
   }

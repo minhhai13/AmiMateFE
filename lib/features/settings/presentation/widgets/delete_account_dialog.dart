@@ -1,17 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/erase/erase_controller.dart';
 import '../../../../core/erase/erase_progress_view.dart';
 import '../../application/delete_account_controller.dart';
 
-/// Trả về true nếu tài khoản đã bị xóa.
-Future<bool> showDeleteAccountDialog(BuildContext context) async {
-  final deleted = await showDialog<bool>(
+Future<EraseResult> showDeleteAccountDialog(BuildContext context) async {
+  final result = await showDialog<EraseResult>(
     context: context,
     barrierDismissible: false,
     builder: (_) => const _DeleteAccountDialog(),
   );
-  return deleted ?? false;
+  return result ?? EraseResult.notFinished;
 }
 
 class _DeleteAccountDialog extends ConsumerStatefulWidget {
@@ -39,10 +39,12 @@ class _DeleteAccountDialogState extends ConsumerState<_DeleteAccountDialog> {
       return;
     }
     setState(() => _missingPassword = null);
-    final deleted = await ref
+    final result = await ref
         .read(deleteAccountControllerProvider.notifier)
         .delete(_password.text);
-    if (deleted && mounted) Navigator.of(context).pop(true);
+    if (result != EraseResult.notFinished && mounted) {
+      Navigator.of(context).pop(result);
+    }
   }
 
   @override

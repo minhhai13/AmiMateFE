@@ -50,9 +50,7 @@ class EraseCancelButton extends StatelessWidget {
       );
     }
     return TextButton(
-      onPressed: state.isSubmitting
-          ? null
-          : () => Navigator.of(context).pop(false),
+      onPressed: state.isSubmitting ? null : () => Navigator.of(context).pop(),
       child: const Text('Hủy'),
     );
   }
