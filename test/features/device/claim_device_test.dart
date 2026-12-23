@@ -78,6 +78,34 @@ void main() {
     dio.close(force: true);
   });
 
+  testWidgets('robot id of 19 digits is rejected in the form', (tester) async {
+    final adapter = _ClaimApiAdapter([
+      _ApiResponse(
+        method: 'GET',
+        path: '/devices',
+        statusCode: 200,
+        body: '[]',
+      ),
+    ]);
+    final dio = _createDio(adapter);
+
+    await _pumpApp(tester, MemoryTokenStorage(token: 'test-jwt'), dio);
+    await tester.tap(find.byKey(const Key('dashboard-add-device')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('claim-device-id')),
+      '1234567890123456789',
+    );
+    await tester.enterText(find.byKey(const Key('claim-pin-code')), '123456');
+    await tester.tap(find.byKey(const Key('claim-submit')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('ID robot gồm tối đa 18 chữ số.'), findsOneWidget);
+    expect(adapter.requests, hasLength(1));
+
+    dio.close(force: true);
+  });
+
   testWidgets('claim success returns to dashboard and reloads device list', (
     tester,
   ) async {

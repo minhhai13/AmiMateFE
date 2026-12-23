@@ -24,6 +24,28 @@ void main() {
     expect(device.createdAt.isUtc, isTrue);
   });
 
+  test('parses claimedAt', () {
+    final json = {
+      'deviceId': '2496934',
+      'name': 'AmiMate',
+      'createdAt': '2026-10-13T09:00:00Z',
+    };
+    expect(
+      DeviceResponse.fromJson({...json, 'claimedAt': '2026-12-01T02:03:04Z'})
+          .claimedAt,
+      DateTime.utc(2026, 12, 1, 2, 3, 4),
+    );
+    expect(DeviceResponse.fromJson(json).claimedAt, isNull);
+    expect(
+      DeviceResponse.fromJson({...json, 'claimedAt': null}).claimedAt,
+      isNull,
+    );
+    expect(
+      () => DeviceResponse.fromJson({...json, 'claimedAt': 'x'}),
+      throwsFormatException,
+    );
+  });
+
   test('repository parses the direct BE device array', () async {
     final adapter = ScriptedApiAdapter([
       (

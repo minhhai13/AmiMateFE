@@ -3,6 +3,7 @@ class DeviceResponse {
     required this.deviceId,
     required this.name,
     required this.createdAt,
+    this.claimedAt,
   });
 
   factory DeviceResponse.fromJson(Map<String, dynamic> json) {
@@ -22,14 +23,26 @@ class DeviceResponse {
       throw const FormatException('Thời gian tạo thiết bị không hợp lệ.');
     }
 
+    final claimedAt = json['claimedAt'];
+    final parsedClaimedAt = claimedAt is String
+        ? DateTime.tryParse(claimedAt)
+        : null;
+    if (claimedAt != null && parsedClaimedAt == null) {
+      throw const FormatException('Thời gian liên kết thiết bị không hợp lệ.');
+    }
+
     return DeviceResponse(
       deviceId: deviceId,
       name: name,
       createdAt: parsedCreatedAt,
+      claimedAt: parsedClaimedAt,
     );
   }
 
   final String deviceId;
   final String name;
   final DateTime createdAt;
+
+  /// Lúc tài khoản này liên kết robot.
+  final DateTime? claimedAt;
 }

@@ -101,8 +101,11 @@ class _ClaimDeviceScreenState extends ConsumerState<ClaimDeviceScreen> {
                       validator: (value) {
                         final id = value?.trim() ?? '';
                         if (id.isEmpty) return 'Vui lòng nhập ID robot.';
-                        if (!RegExp(r'^\d{1,20}$').hasMatch(id)) {
+                        if (!RegExp(r'^\d+$').hasMatch(id)) {
                           return 'ID robot chỉ gồm chữ số.';
+                        }
+                        if (id.length > 18) {
+                          return 'ID robot gồm tối đa 18 chữ số.';
                         }
                         return null;
                       },
