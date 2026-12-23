@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/network/api_failure.dart';
+import '../../../device/presentation/widgets/rename_device_dialog.dart';
 import '../../application/chat_list_controller.dart';
 import '../../data/models/chat_summary.dart';
 import '../../data/models/sync_result.dart';
@@ -30,6 +31,7 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
   late final AppLifecycleListener _lifecycle;
 
   bool _isSyncing = false;
+  late String? _deviceName = widget.deviceName;
 
   // Giữ nguyên chỗ đang xem khi chat mới chèn vào phía trên: chat [_anchorId] làm mốc số 0 của
   // vùng cuộn, mọi thứ mới hơn nằm ở phía âm nên không đẩy được nó. null là mốc ở đầu trang.
@@ -117,6 +119,17 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
   void _retry() {
     ref.invalidate(_provider);
     unawaited(_autoSync());
+  }
+
+  Future<void> _rename() async {
+    final name = await showRenameDeviceDialog(
+      context,
+      deviceId: widget.deviceId,
+      currentName: _deviceName ?? '',
+    );
+    if (name == null || !mounted) return;
+    setState(() => _deviceName = name);
+    _showMessage('Đã đổi tên robot');
   }
 
   Future<void> _open(ChatSummary chat) async {
@@ -291,7 +304,10 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
       slivers: [
         SliverToBoxAdapter(
           key: _headerKey,
-          child: _DeviceHeader(title: widget.deviceName ?? widget.deviceId),
+          child: _DeviceHeader(
+            title: _deviceName ?? widget.deviceId,
+            onRename: _rename,
+          ),
         ),
         if (anchor >= 0)
           // Nằm trước mốc nên xếp ngược từ mốc lên trên.
@@ -383,9 +399,10 @@ class _ChatTile extends StatelessWidget {
 }
 
 class _DeviceHeader extends StatelessWidget {
-  const _DeviceHeader({required this.title});
+  const _DeviceHeader({required this.title, required this.onRename});
 
   final String title;
+  final VoidCallback onRename;
 
   @override
   Widget build(BuildContext context) {
@@ -393,7 +410,19 @@ class _DeviceHeader extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       child: ListTile(
         leading: const Icon(Icons.smart_toy_outlined, color: Color(0xFF1677D2)),
-        title: Text(title),
+        title: Row(
+          children: [
+            Flexible(child: Text(title)),
+            IconButton(
+              key: const Key('device-rename'),
+              tooltip: 'Đổi tên robot',
+              onPressed: onRename,
+              iconSize: 20,
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.edit_outlined),
+            ),
+          ],
+        ),
         subtitle: const Text('Cuộc trò chuyện sẽ hiện sau khi bạn nói xong'),
       ),
     );

@@ -54,12 +54,17 @@ class DeviceRepository {
     }
   }
 
-  Future<DeviceResponse> claimDevice(ClaimDeviceRequest request) async {
+  Future<DeviceResponse> claimDevice(ClaimDeviceRequest request) =>
+      _device(() => _dio.post('devices/claim', data: request.toJson()));
+
+  Future<DeviceResponse> rename(String deviceId, String name) =>
+      _device(() => _dio.patch('devices/$deviceId', data: {'name': name}));
+
+  Future<DeviceResponse> _device(
+    Future<Response<Object?>> Function() send,
+  ) async {
     try {
-      final response = await _dio.post<Object?>(
-        'devices/claim',
-        data: request.toJson(),
-      );
+      final response = await send();
       final data = response.data;
       if (data is! Map) {
         throw const FormatException('Thông tin thiết bị trả về không hợp lệ.');

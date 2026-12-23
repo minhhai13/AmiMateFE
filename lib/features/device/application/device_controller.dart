@@ -20,6 +20,15 @@ class DeviceController extends AsyncNotifier<List<DeviceResponse>> {
     return ref.watch(deviceRepositoryProvider).getMyDevices();
   }
 
+  /// Thay một robot tại chỗ, không tải lại cả danh sách.
+  void replace(DeviceResponse device) {
+    final devices = state.value;
+    if (devices == null) return;
+    state = AsyncData([
+      for (final d in devices) d.deviceId == device.deviceId ? device : d,
+    ]);
+  }
+
   Future<void> reload() async {
     state = const AsyncLoading<List<DeviceResponse>>();
     state = await AsyncValue.guard(
