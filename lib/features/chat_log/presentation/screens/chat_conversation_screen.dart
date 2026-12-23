@@ -11,11 +11,13 @@ class ChatConversationScreen extends ConsumerStatefulWidget {
   const ChatConversationScreen({
     required this.deviceId,
     required this.chatId,
+    this.title,
     super.key,
   });
 
   final String deviceId;
   final String chatId;
+  final String? title;
 
   @override
   ConsumerState<ChatConversationScreen> createState() =>
@@ -67,7 +69,7 @@ class _ChatConversationScreenState
     );
 
     return Scaffold(
-      appBar: AppBar(title: Text('Chat ${widget.chatId}')),
+      appBar: AppBar(title: Text(widget.title ?? 'Chat ${widget.chatId}')),
       body: conversation.when(
         data: (data) => RefreshIndicator(
           onRefresh: controller.refresh,

@@ -17,10 +17,7 @@ class AuthRepository {
 
   Future<AuthResponse> _send(String path, AuthRequest request) async {
     try {
-      final response = await _dio.post<Object?>(
-        path,
-        data: request.toJson(),
-      );
+      final response = await _dio.post<Object?>(path, data: request.toJson());
       final data = response.data;
       if (data is! Map<String, dynamic>) {
         throw const FormatException('Phản hồi xác thực không hợp lệ.');

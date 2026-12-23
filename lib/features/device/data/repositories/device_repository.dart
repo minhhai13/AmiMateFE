@@ -17,14 +17,16 @@ class DeviceRepository {
         throw const FormatException('Danh sách thiết bị trả về không hợp lệ.');
       }
 
-      return data.map((item) {
-        if (item is! Map) {
-          throw const FormatException(
-            'Thông tin thiết bị trả về không hợp lệ.',
-          );
-        }
-        return DeviceResponse.fromJson(Map<String, dynamic>.from(item));
-      }).toList(growable: false);
+      return data
+          .map((item) {
+            if (item is! Map) {
+              throw const FormatException(
+                'Thông tin thiết bị trả về không hợp lệ.',
+              );
+            }
+            return DeviceResponse.fromJson(Map<String, dynamic>.from(item));
+          })
+          .toList(growable: false);
     } on DioException catch (error) {
       throw ApiFailure.fromDioException(error);
     }

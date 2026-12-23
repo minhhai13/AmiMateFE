@@ -88,8 +88,10 @@ GoRouter createAppRouter({Ref? ref}) {
       GoRoute(
         path: AppRoutePaths.chatHistory,
         name: AppRouteNames.chatHistory,
-        builder: (context, state) =>
-            ChatHistoryScreen(deviceId: state.pathParameters['deviceId']!),
+        builder: (context, state) => ChatHistoryScreen(
+          deviceId: state.pathParameters['deviceId']!,
+          deviceName: state.extra is String ? state.extra as String : null,
+        ),
       ),
       GoRoute(
         path: AppRoutePaths.chatConversation,
@@ -97,6 +99,7 @@ GoRouter createAppRouter({Ref? ref}) {
         builder: (context, state) => ChatConversationScreen(
           deviceId: state.pathParameters['deviceId']!,
           chatId: state.pathParameters['chatId']!,
+          title: state.extra is String ? state.extra as String : null,
         ),
       ),
       GoRoute(

@@ -18,7 +18,7 @@ void main() {
     final adapter = _DashboardAdapter([
       (
         statusCode: 200,
-        body: '[{"deviceId":"AMI-123456","name":"Robot Ami","createdAt":"2026-10-13T09:00:00.000Z"}]',
+        body: '[{"deviceId":"2496934","name":"Robot Ami","createdAt":"2026-10-13T09:00:00.000Z"}]',
       ),
       (
         statusCode: 200,
@@ -26,7 +26,7 @@ void main() {
       ),
       (
         statusCode: 200,
-        body: '{"items":[{"id":1,"deviceId":"AMI-123456","sessionId":"session-1","clientMessageId":"client-1","userMessage":"Hôm nay thời tiết thế nào?","botResponse":"Hôm nay trời nắng nhẹ bé nhé.","createdAt":"2026-10-13T09:30:00.123Z"}],"page":0,"size":50,"totalElements":1,"hasNext":false}',
+        body: '{"items":[{"id":1,"deviceId":"2496934","sessionId":"session-1","clientMessageId":"client-1","userMessage":"Hôm nay thời tiết thế nào?","botResponse":"Hôm nay trời nắng nhẹ bé nhé.","createdAt":"2026-10-13T09:30:00.123Z"}],"page":0,"size":50,"totalElements":1,"hasNext":false}',
       ),
     ]);
     final dio = _createDashboardDio(adapter);
@@ -43,13 +43,18 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Robot Ami'), findsOneWidget);
-    expect(find.text('AMI-123456'), findsOneWidget);
+    expect(find.text('2496934'), findsOneWidget);
     expect(adapter.requests.single.method, 'GET');
     expect(adapter.requests.single.path, 'devices');
 
-    await tester.tap(find.byKey(const Key('device-AMI-123456')));
+    await tester.tap(find.byKey(const Key('device-2496934')));
     await tester.pumpAndSettle();
     expect(find.text('Cuộc trò chuyện session-1'), findsOneWidget);
+    expect(
+      find.text('Robot Ami'),
+      findsOneWidget,
+    ); // header dùng tên robot, không phải ID
+    expect(find.text('2496934'), findsNothing);
     expect(adapter.requests.last.path, 'logs/sessions');
 
     await tester.tap(find.byKey(const Key('chat-session-session-1')));
@@ -57,7 +62,7 @@ void main() {
     expect(find.text('Hôm nay thời tiết thế nào?'), findsOneWidget);
     expect(find.text('Hôm nay trời nắng nhẹ bé nhé.'), findsOneWidget);
     expect(adapter.requests.last.path, 'logs');
-    expect(adapter.requests.last.queryParameters['deviceId'], 'AMI-123456');
+    expect(adapter.requests.last.queryParameters['deviceId'], '2496934');
     expect(adapter.requests.last.queryParameters['sessionId'], 'session-1');
     expect(adapter.requests.last.queryParameters['page'], 0);
     expect(adapter.requests.last.queryParameters['size'], 50);

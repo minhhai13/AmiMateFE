@@ -48,13 +48,13 @@ void main() {
       addTearDown(() => dio.close(force: true));
 
       await ChatLogRepository(dio)
-          .getLogs(deviceId: 'AMI-123456', page: 2, size: 50);
+          .getLogs(deviceId: '2496934', page: 2, size: 50);
 
       final request = adapter.requests.single;
       expect(request.method, 'GET');
       expect(request.path, 'logs');
       expect(request.queryParameters, {
-        'deviceId': 'AMI-123456',
+        'deviceId': '2496934',
         'page': 2,
         'size': 50,
       });
@@ -73,13 +73,13 @@ void main() {
     addTearDown(() => dio.close(force: true));
 
     final result = await ChatLogRepository(dio)
-        .getSessions(deviceId: 'AMI-123456', page: 0);
+        .getSessions(deviceId: '2496934', page: 0);
 
     expect(result.items.single.chatId, '88720701');
     expect(result.items.single.turnCount, 8);
     expect(adapter.requests.single.path, 'logs/sessions');
     expect(adapter.requests.single.queryParameters, {
-      'deviceId': 'AMI-123456',
+      'deviceId': '2496934',
       'page': 0,
       'size': 50,
     });
@@ -87,22 +87,22 @@ void main() {
 
   test('sync repository posts for the selected owned device', () async {
     final adapter = _ScriptedApiAdapter([
-      '{"deviceId":"AMI-123456","chatsFetched":18,"messagesFetched":144,"logsImported":72,"logsSkipped":0}',
+      '{"deviceId":"2496934","chatsFetched":18,"messagesFetched":144,"logsImported":72,"logsSkipped":0}',
     ]);
     final dio = _createDio(adapter);
     addTearDown(() => dio.close(force: true));
 
     final result = await ChatLogRepository(dio)
-        .syncFromXiaozhi(deviceId: 'AMI-123456');
+        .syncFromXiaozhi(deviceId: '2496934');
 
-    expect(result.deviceId, 'AMI-123456');
+    expect(result.deviceId, '2496934');
     expect(result.chatsFetched, 18);
     expect(result.messagesFetched, 144);
     expect(result.logsImported, 72);
     expect(result.logsSkipped, 0);
     expect(adapter.requests.single.method, 'POST');
     expect(adapter.requests.single.path, 'logs/sync-xiaozhi');
-    expect(adapter.requests.single.queryParameters, {'deviceId': 'AMI-123456'});
+    expect(adapter.requests.single.queryParameters, {'deviceId': '2496934'});
   });
 
   test(
@@ -123,7 +123,7 @@ void main() {
       final fixture = _createContainer(adapter);
       final container = fixture.container;
       final subscription = container.listen(
-        chatHistoryProvider('AMI-123456'),
+        chatHistoryProvider('2496934'),
         (_, _) {},
       );
       addTearDown(() {
@@ -132,11 +132,9 @@ void main() {
         fixture.dio.close(force: true);
       });
 
-      final notifier = container.read(
-        chatHistoryProvider('AMI-123456').notifier,
-      );
+      final notifier = container.read(chatHistoryProvider('2496934').notifier);
       final initial = await container.read(
-        chatHistoryProvider('AMI-123456').future,
+        chatHistoryProvider('2496934').future,
       );
       expect(initial.items.map((item) => item.id), [2, 1]);
       expect(adapter.requests.single.queryParameters['size'], 50);
@@ -144,7 +142,7 @@ void main() {
       await Future.wait([notifier.loadMore(), notifier.loadMore()]);
 
       final result = container
-          .read(chatHistoryProvider('AMI-123456'))
+          .read(chatHistoryProvider('2496934'))
           .requireValue;
       expect(result.items.map((item) => item.id), [2, 1, 3]);
       expect(result.hasNext, isFalse);
@@ -165,7 +163,7 @@ void main() {
     final fixture = _createContainer(adapter);
     final container = fixture.container;
     final subscription = container.listen(
-      chatHistoryProvider('AMI-123456'),
+      chatHistoryProvider('2496934'),
       (_, _) {},
     );
     addTearDown(() {
@@ -174,12 +172,12 @@ void main() {
       fixture.dio.close(force: true);
     });
 
-    await container.read(chatHistoryProvider('AMI-123456').future);
-    final notifier = container.read(chatHistoryProvider('AMI-123456').notifier);
+    await container.read(chatHistoryProvider('2496934').future);
+    final notifier = container.read(chatHistoryProvider('2496934').notifier);
     await notifier.loadMore();
     expect(
       container
-          .read(chatHistoryProvider('AMI-123456'))
+          .read(chatHistoryProvider('2496934'))
           .requireValue
           .items
           .map((item) => item.id),
@@ -189,7 +187,7 @@ void main() {
     await notifier.refresh();
 
     final refreshed = container
-        .read(chatHistoryProvider('AMI-123456'))
+        .read(chatHistoryProvider('2496934'))
         .requireValue;
     expect(refreshed.items.map((item) => item.id), [3]);
     expect(refreshed.page, 0);
@@ -211,7 +209,7 @@ void main() {
       final fixture = _createContainer(adapter);
       final container = fixture.container;
       final subscription = container.listen(
-        chatHistoryProvider('AMI-123456'),
+        chatHistoryProvider('2496934'),
         (_, _) {},
       );
       addTearDown(() {
@@ -220,14 +218,12 @@ void main() {
         fixture.dio.close(force: true);
       });
 
-      await container.read(chatHistoryProvider('AMI-123456').future);
-      final notifier = container.read(
-        chatHistoryProvider('AMI-123456').notifier,
-      );
+      await container.read(chatHistoryProvider('2496934').future);
+      final notifier = container.read(chatHistoryProvider('2496934').notifier);
       await notifier.loadMore();
       expect(
         container
-            .read(chatHistoryProvider('AMI-123456'))
+            .read(chatHistoryProvider('2496934'))
             .requireValue
             .loadMoreError,
         'Không tải được trang tiếp theo.',
@@ -236,7 +232,7 @@ void main() {
       await notifier.loadMore();
 
       final result = container
-          .read(chatHistoryProvider('AMI-123456'))
+          .read(chatHistoryProvider('2496934'))
           .requireValue;
       expect(result.items.map((item) => item.id), [1, 2]);
       expect(result.loadMoreError, isNull);
@@ -261,9 +257,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [dioProvider.overrideWithValue(dio)],
-        child: const MaterialApp(
-          home: ChatHistoryScreen(deviceId: 'AMI-123456'),
-        ),
+        child: const MaterialApp(home: ChatHistoryScreen(deviceId: '2496934')),
       ),
     );
     await tester.pumpAndSettle();
@@ -271,6 +265,42 @@ void main() {
     expect(find.text('Cuộc trò chuyện 88720701'), findsOneWidget);
     expect(find.textContaining('4 lượt chat'), findsOneWidget);
     expect(find.byKey(const Key('chat-session-88720701')), findsOneWidget);
+  });
+
+  testWidgets('shows the chat summary as title and falls back to the id', (
+    tester,
+  ) async {
+    final adapter = _ScriptedApiAdapter([
+      _sessionPageResponse(
+        items: [
+          _sessionJson(
+            '89508199',
+            turnCount: 5,
+            summary: 'Học ngữ pháp tiếng Anh và phím tắt Excel',
+          ),
+          _sessionJson('88720701', turnCount: 4),
+        ],
+        page: 0,
+        hasNext: false,
+      ),
+    ]);
+    final dio = _createDio(adapter);
+    addTearDown(() => dio.close(force: true));
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [dioProvider.overrideWithValue(dio)],
+        child: const MaterialApp(home: ChatHistoryScreen(deviceId: '2496934')),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Học ngữ pháp tiếng Anh và phím tắt Excel'),
+      findsOneWidget,
+    );
+    expect(find.text('Cuộc trò chuyện 89508199'), findsNothing);
+    expect(find.text('Cuộc trò chuyện 88720701'), findsOneWidget);
   });
 
   testWidgets('initial error offers retry and then shows empty history', (
@@ -289,9 +319,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [dioProvider.overrideWithValue(dio)],
-        child: const MaterialApp(
-          home: ChatHistoryScreen(deviceId: 'AMI-123456'),
-        ),
+        child: const MaterialApp(home: ChatHistoryScreen(deviceId: '2496934')),
       ),
     );
     await tester.pumpAndSettle();
@@ -327,9 +355,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [dioProvider.overrideWithValue(dio)],
-        child: const MaterialApp(
-          home: ChatHistoryScreen(deviceId: 'AMI-123456'),
-        ),
+        child: const MaterialApp(home: ChatHistoryScreen(deviceId: '2496934')),
       ),
     );
     await tester.pumpAndSettle();
@@ -351,7 +377,7 @@ void main() {
         page: 0,
         hasNext: false,
       ),
-      '{"deviceId":"AMI-123456","chatsFetched":1,"messagesFetched":2,"logsImported":1,"logsSkipped":0}',
+      '{"deviceId":"2496934","chatsFetched":1,"messagesFetched":2,"logsImported":1,"logsSkipped":0}',
       _sessionPageResponse(
         items: [
           _sessionJson('88720701', turnCount: 2),
@@ -367,9 +393,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [dioProvider.overrideWithValue(dio)],
-        child: const MaterialApp(
-          home: ChatHistoryScreen(deviceId: 'AMI-123456'),
-        ),
+        child: const MaterialApp(home: ChatHistoryScreen(deviceId: '2496934')),
       ),
     );
     await tester.pumpAndSettle();
@@ -378,7 +402,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(adapter.requests[1].method, 'POST');
-    expect(adapter.requests[1].queryParameters['deviceId'], 'AMI-123456');
+    expect(adapter.requests[1].queryParameters['deviceId'], '2496934');
     expect(adapter.requests[2].queryParameters['page'], 0);
     expect(find.byKey(const Key('chat-session-88730633')), findsOneWidget);
     expect(find.textContaining('thêm 1 lượt chat'), findsOneWidget);
@@ -405,7 +429,7 @@ void main() {
           overrides: [dioProvider.overrideWithValue(dio)],
           child: const MaterialApp(
             home: ChatConversationScreen(
-              deviceId: 'AMI-123456',
+              deviceId: '2496934',
               chatId: '88720701',
             ),
           ),
@@ -435,7 +459,7 @@ Map<String, dynamic> _logJson(
 }) {
   return {
     'id': id,
-    'deviceId': 'AMI-123456',
+    'deviceId': '2496934',
     'sessionId': sessionId ?? 'session-$id',
     'clientMessageId': 'client-$id',
     'userMessage': nullUserMessage ? null : userMessage ?? 'Câu hỏi $id',
@@ -444,8 +468,13 @@ Map<String, dynamic> _logJson(
   };
 }
 
-Map<String, dynamic> _sessionJson(String chatId, {required int turnCount}) {
+Map<String, dynamic> _sessionJson(
+  String chatId, {
+  required int turnCount,
+  String? summary,
+}) {
   return {
+    'summary': ?summary,
     'chatId': chatId,
     'lastMessageAt': '2026-10-21T13:25:39.000Z',
     'turnCount': turnCount,

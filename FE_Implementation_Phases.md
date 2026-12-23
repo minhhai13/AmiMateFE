@@ -129,11 +129,11 @@ Tài liệu này chia việc dựng FE AmiMate thành các bước nhỏ, có th
 
 **Trạng thái: Hoàn tất.**
 
-**Mục tiêu:** hoàn thiện luồng nhập Device ID và PIN thủ công.
+**Mục tiêu:** hoàn thiện luồng nhập ID robot (agentId Xiaozhi) và PIN thủ công.
 
 **Phạm vi:**
 - Tạo request/response claim theo BE: request gồm `deviceId`, `pinCode`; response là `DeviceResponse`.
-- Tạo form nhập Device ID và PIN đúng 6 chữ số; không có tính năng quét QR.
+- Tạo form nhập ID robot (chỉ chữ số) và PIN đúng 6 chữ số; không có tính năng quét QR.
 - Tạo repository/controller gọi `POST /devices/claim`.
 - Hiển thị lỗi validation/API thân thiện, bao gồm PIN sai, thiết bị không tồn tại hoặc đã được liên kết.
 - Khi thành công, quay về Dashboard và tải lại danh sách thiết bị.
@@ -143,7 +143,7 @@ Tài liệu này chia việc dựng FE AmiMate thành các bước nhỏ, có th
 - Test request mapping, validation/controller thành công và lỗi.
 - Claim thành công làm robot xuất hiện trên Dashboard mà không cần khởi động lại app.
 
-**Kết quả thực hiện:** đã thêm request model/repository/controller cho `POST /devices/claim`; form tiếng Việt trim và chuyển Device ID thành chữ hoa trước khi gửi, chỉ nhận PIN gồm 6 chữ số. Lỗi từ BE được hiển thị rõ trên form; thành công quay về Dashboard, nơi tự tải lại danh sách. Không thêm QR. Đã kiểm thử request mapping, validation đầu vào, phản hồi lỗi, thành công và cập nhật danh sách sau claim.
+**Kết quả thực hiện:** đã thêm request model/repository/controller cho `POST /devices/claim`; form tiếng Việt trim ID robot (chỉ nhận chữ số) trước khi gửi, chỉ nhận PIN gồm 6 chữ số. Lỗi từ BE được hiển thị rõ trên form; thành công quay về Dashboard, nơi tự tải lại danh sách. Không thêm QR. Đã kiểm thử request mapping, validation đầu vào, phản hồi lỗi, thành công và cập nhật danh sách sau claim.
 
 ## Phase 6 — Lịch sử hội thoại và phân trang
 
@@ -165,7 +165,7 @@ Tài liệu này chia việc dựng FE AmiMate thành các bước nhỏ, có th
 - Màn hình không dùng chat bubbles hoặc tạo cảm giác chat trực tiếp.
 - API luôn nhận đúng `deviceId` của robot đang xem.
 
-**Kết quả thực hiện:** đã bổ sung danh sách hội thoại phân trang theo `sessionId`/`chatId` (`GET /logs/sessions`) và lọc log theo chat (`GET /logs?deviceId=...&sessionId=...`). Danh sách chat sắp xếp theo hoạt động mới nhất; người dùng chọn một chat để mở màn hình dạng bong bóng hội thoại, tin mới nhất nằm dưới cùng, cuộn lên để tải các lượt cũ hơn. Phân trang vẫn dùng `page`/`size`, có refresh, trạng thái tải/lỗi và retry. Nút đồng bộ demo Xiaozhi tiếp tục nằm trên danh sách chat; sau sync, danh sách được tải lại. Token chỉ cấu hình ở BE, dữ liệu được nhập idempotent vào `chat_log` với timestamp gốc. Đã bổ sung test API mapping, điều hướng dashboard → danh sách chat → chi tiết, hiển thị thứ tự hội thoại, phân trang, refresh và sync. Tích hợp xác thực với BE thật vẫn thuộc Phase 8.
+**Kết quả thực hiện:** đã bổ sung danh sách hội thoại phân trang theo `sessionId`/`chatId` (`GET /logs/sessions`) và lọc log theo chat (`GET /logs?deviceId=...&sessionId=...`). Danh sách chat sắp xếp theo hoạt động mới nhất; người dùng chọn một chat để mở màn hình dạng bong bóng hội thoại, tin mới nhất nằm dưới cùng, cuộn lên để tải các lượt cũ hơn. Phân trang vẫn dùng `page`/`size`, có refresh, trạng thái tải/lỗi và retry. Nút đồng bộ Xiaozhi (BE đồng bộ tăng dần: chat mới và chat gần nhất) tiếp tục nằm trên danh sách chat; sau sync, danh sách được tải lại. Token chỉ cấu hình ở BE, dữ liệu được nhập idempotent vào `chat_log` với timestamp gốc. Đã bổ sung test API mapping, điều hướng dashboard → danh sách chat → chi tiết, hiển thị thứ tự hội thoại, phân trang, refresh và sync. Tích hợp xác thực với BE thật vẫn thuộc Phase 8.
 
 ## Phase 7 — Settings, đăng xuất và hoàn thiện điều hướng
 
@@ -211,3 +211,8 @@ Tài liệu này chia việc dựng FE AmiMate thành các bước nhỏ, có th
 - Chat realtime, gửi tin nhắn từ phụ huynh, push notification.
 - Quản lý tài khoản, đổi/khôi phục mật khẩu, hồ sơ phụ huynh.
 - Đổi tên robot hoặc gỡ/unclaim thiết bị khi BE chưa có API hỗ trợ.
+
+
+## Cập nhật kiến trúc (Xiaozhi)
+
+Robot dùng firmware `.bin` của xiaozhi.me và không còn gửi log lên BE. `deviceId` chính là `agentId` Xiaozhi, được quản trị viên đăng ký qua `POST /devices/provision` để sinh PIN in trên hộp. FE: form claim chỉ nhận ID robot dạng số. Chi tiết xem mục 2 và 4 của `AmiMate_Architecture_Spec_v3.md`.

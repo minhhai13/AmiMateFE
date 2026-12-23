@@ -8,9 +8,10 @@ import 'package:go_router/go_router.dart';
 import '../../application/chat_history_controller.dart';
 
 class ChatHistoryScreen extends ConsumerStatefulWidget {
-  const ChatHistoryScreen({required this.deviceId, super.key});
+  const ChatHistoryScreen({required this.deviceId, this.deviceName, super.key});
 
   final String deviceId;
+  final String? deviceName;
 
   @override
   ConsumerState<ChatHistoryScreen> createState() => _ChatHistoryScreenState();
@@ -107,7 +108,7 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
             slivers: [
               SliverToBoxAdapter(
                 child: _DeviceHeader(
-                  deviceId: widget.deviceId,
+                  title: widget.deviceName ?? widget.deviceId,
                   sessionCount: data.totalElements,
                 ),
               ),
@@ -130,7 +131,11 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
                           leading: const CircleAvatar(
                             child: Icon(Icons.chat_bubble_outline),
                           ),
-                          title: Text('Cuộc trò chuyện ${session.chatId}'),
+                          title: Text(
+                            session.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                           subtitle: Text(
                             '${session.turnCount} lượt chat · '
                             '${_formatDate(session.lastMessageAt)}',
@@ -142,6 +147,7 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
                               'deviceId': widget.deviceId,
                               'chatId': session.chatId,
                             },
+                            extra: session.title,
                           ),
                         ),
                       );
@@ -198,9 +204,9 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
 }
 
 class _DeviceHeader extends StatelessWidget {
-  const _DeviceHeader({required this.deviceId, required this.sessionCount});
+  const _DeviceHeader({required this.title, required this.sessionCount});
 
-  final String deviceId;
+  final String title;
   final int sessionCount;
 
   @override
@@ -209,7 +215,7 @@ class _DeviceHeader extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       child: ListTile(
         leading: const Icon(Icons.smart_toy_outlined, color: Color(0xFF1677D2)),
-        title: Text(deviceId),
+        title: Text(title),
         subtitle: Text('$sessionCount cuộc trò chuyện'),
       ),
     );

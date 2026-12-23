@@ -44,6 +44,7 @@ class DashboardScreen extends ConsumerWidget {
                   onSelect: (device) => context.pushNamed(
                     AppRouteNames.chatHistory,
                     pathParameters: {'deviceId': device.deviceId},
+                    extra: device.name,
                   ),
                 ),
         ),

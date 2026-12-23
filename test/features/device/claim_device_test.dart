@@ -13,13 +13,13 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../support/auth_test_helpers.dart';
 
 void main() {
-  test('claim request trims and uppercases the Device ID', () {
+  test('claim request trims the robot ID', () {
     const request = ClaimDeviceRequest(
-      deviceId: ' ami-123456 ',
+      deviceId: ' 2496934 ',
       pinCode: '001234',
     );
 
-    expect(request.toJson(), {'deviceId': 'AMI-123456', 'pinCode': '001234'});
+    expect(request.toJson(), {'deviceId': '2496934', 'pinCode': '001234'});
   });
 
   test(
@@ -30,21 +30,21 @@ void main() {
           method: 'POST',
           path: '/devices/claim',
           statusCode: 200,
-          body: '{"deviceId":"AMI-123456","name":"AmiMate","createdAt":"2026-10-13T09:00:00.000Z"}',
+          body: '{"deviceId":"2496934","name":"AmiMate","createdAt":"2026-10-13T09:00:00.000Z"}',
         ),
       ]);
       final dio = _createDio(adapter);
       addTearDown(() => dio.close(force: true));
 
       final device = await DeviceRepository(dio).claimDevice(
-        const ClaimDeviceRequest(deviceId: ' ami-123456 ', pinCode: '001234'),
+        const ClaimDeviceRequest(deviceId: ' 2496934 ', pinCode: '001234'),
       );
 
-      expect(device.deviceId, 'AMI-123456');
+      expect(device.deviceId, '2496934');
       expect(adapter.requests.single.method, 'POST');
       expect(adapter.requests.single.path, 'devices/claim');
       expect(adapter.requests.single.data, {
-        'deviceId': 'AMI-123456',
+        'deviceId': '2496934',
         'pinCode': '001234',
       });
     },
@@ -71,7 +71,7 @@ void main() {
     await tester.tap(find.byKey(const Key('claim-submit')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Vui lòng nhập Device ID.'), findsOneWidget);
+    expect(find.text('Vui lòng nhập ID robot.'), findsOneWidget);
     expect(find.text('Mã PIN phải gồm đúng 6 chữ số.'), findsOneWidget);
     expect(adapter.requests, hasLength(1));
 
@@ -93,13 +93,13 @@ void main() {
         method: 'POST',
         path: '/devices/claim',
         statusCode: 200,
-        body: '{"deviceId":"AMI-123456","name":"AmiMate","createdAt":"2026-10-13T09:00:00.000Z"}',
+        body: '{"deviceId":"2496934","name":"AmiMate","createdAt":"2026-10-13T09:00:00.000Z"}',
       ),
       _ApiResponse(
         method: 'GET',
         path: '/devices',
         statusCode: 200,
-        body: '[{"deviceId":"AMI-123456","name":"AmiMate","createdAt":"2026-10-13T09:00:00.000Z"}]',
+        body: '[{"deviceId":"2496934","name":"AmiMate","createdAt":"2026-10-13T09:00:00.000Z"}]',
       ),
     ]);
     final dio = _createDio(adapter);
@@ -108,21 +108,18 @@ void main() {
     await tester.tap(find.byKey(const Key('dashboard-add-device')));
     await tester.pumpAndSettle();
 
-    await tester.enterText(
-      find.byKey(const Key('claim-device-id')),
-      ' ami-123456 ',
-    );
+    await tester.enterText(find.byKey(const Key('claim-device-id')), '2496934');
     await tester.enterText(find.byKey(const Key('claim-pin-code')), '001234');
     await tester.tap(find.byKey(const Key('claim-submit')));
     await tester.pumpAndSettle();
 
     expect(find.text('AmiMate'), findsOneWidget);
-    expect(find.text('AMI-123456'), findsOneWidget);
+    expect(find.text('2496934'), findsOneWidget);
     expect(adapter.requests, hasLength(3));
     expect(adapter.requests[1].method, 'POST');
     expect(adapter.requests[1].path, 'devices/claim');
     expect(adapter.requests[1].data, {
-      'deviceId': 'AMI-123456',
+      'deviceId': '2496934',
       'pinCode': '001234',
     });
 
@@ -152,10 +149,7 @@ void main() {
     await _pumpApp(tester, storage, dio);
     await tester.tap(find.byKey(const Key('dashboard-add-device')));
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const Key('claim-device-id')),
-      'AMI-123456',
-    );
+    await tester.enterText(find.byKey(const Key('claim-device-id')), '2496934');
     await tester.enterText(find.byKey(const Key('claim-pin-code')), '001234');
     await tester.tap(find.byKey(const Key('claim-submit')));
     await tester.pumpAndSettle();
@@ -202,19 +196,13 @@ void main() {
     await tester.tap(find.byKey(const Key('dashboard-add-device')));
     await tester.pumpAndSettle();
 
-    await tester.enterText(
-      find.byKey(const Key('claim-device-id')),
-      'AMI-123456',
-    );
+    await tester.enterText(find.byKey(const Key('claim-device-id')), '2496934');
     await tester.enterText(find.byKey(const Key('claim-pin-code')), '001234');
     await tester.tap(find.byKey(const Key('claim-submit')));
     await tester.pumpAndSettle();
     expect(find.text(invalidPinMessage), findsOneWidget);
 
-    await tester.enterText(
-      find.byKey(const Key('claim-device-id')),
-      'AMI-654321',
-    );
+    await tester.enterText(find.byKey(const Key('claim-device-id')), '2496935');
     await tester.tap(find.byKey(const Key('claim-submit')));
     await tester.pumpAndSettle();
     expect(find.text(missingDeviceMessage), findsOneWidget);

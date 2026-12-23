@@ -25,7 +25,8 @@ class ApiFailure implements Exception {
           kind: ApiFailureKind.timeout,
           statusCode: statusCode,
           title: problem.title,
-          message: problem.detail ?? 'Kết nối quá thời gian chờ. Vui lòng thử lại.',
+          message:
+              problem.detail ?? 'Kết nối quá thời gian chờ. Vui lòng thử lại.',
           fieldErrors: problem.fieldErrors,
         );
       case DioExceptionType.connectionError:
@@ -34,7 +35,8 @@ class ApiFailure implements Exception {
           statusCode: statusCode,
           title: problem.title,
           message:
-              problem.detail ?? 'Không thể kết nối máy chủ. Vui lòng kiểm tra kết nối.',
+              problem.detail ??
+              'Không thể kết nối máy chủ. Vui lòng kiểm tra kết nối.',
           fieldErrors: problem.fieldErrors,
         );
       case DioExceptionType.badResponse:
@@ -46,7 +48,9 @@ class ApiFailure implements Exception {
           statusCode: statusCode,
           title: problem.title,
           message:
-              problem.detail ?? _fallbackMessage(statusCode) ?? 'Đã xảy ra lỗi API.',
+              problem.detail ??
+              _fallbackMessage(statusCode) ??
+              'Đã xảy ra lỗi API.',
           fieldErrors: problem.fieldErrors,
         );
       case DioExceptionType.cancel:
@@ -64,7 +68,8 @@ class ApiFailure implements Exception {
           statusCode: statusCode,
           title: problem.title,
           message:
-              problem.detail ?? 'Đã xảy ra lỗi không xác định. Vui lòng thử lại.',
+              problem.detail ??
+              'Đã xảy ra lỗi không xác định. Vui lòng thử lại.',
           fieldErrors: problem.fieldErrors,
         );
     }

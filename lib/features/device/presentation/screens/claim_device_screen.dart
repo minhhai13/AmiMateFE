@@ -81,25 +81,31 @@ class _ClaimDeviceScreenState extends ConsumerState<ClaimDeviceScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Nhập Device ID và mã PIN trên nhãn của robot.',
+                      'Nhập ID robot và mã PIN in trên hộp của robot.',
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                     const SizedBox(height: 26),
                     TextFormField(
                       key: const Key('claim-device-id'),
                       controller: _deviceIdController,
-                      textCapitalization: TextCapitalization.characters,
+                      keyboardType: TextInputType.number,
                       textInputAction: TextInputAction.next,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       autocorrect: false,
                       enableSuggestions: false,
                       decoration: const InputDecoration(
-                        labelText: 'Device ID',
-                        hintText: 'Ví dụ: AMI-123456',
+                        labelText: 'ID robot',
+                        hintText: 'Ví dụ: 2496934',
                         prefixIcon: Icon(Icons.devices_other_outlined),
                       ),
-                      validator: (value) => value == null || value.trim().isEmpty
-                          ? 'Vui lòng nhập Device ID.'
-                          : null,
+                      validator: (value) {
+                        final id = value?.trim() ?? '';
+                        if (id.isEmpty) return 'Vui lòng nhập ID robot.';
+                        if (!RegExp(r'^\d{1,20}$').hasMatch(id)) {
+                          return 'ID robot chỉ gồm chữ số.';
+                        }
+                        return null;
+                      },
                     ),
                     const SizedBox(height: 16),
                     TextFormField(
@@ -124,8 +130,9 @@ class _ClaimDeviceScreenState extends ConsumerState<ClaimDeviceScreen> {
                         }
                         return null;
                       },
-                      onFieldSubmitted:
-                          claimState.isSubmitting ? null : (_) => _submit(),
+                      onFieldSubmitted: claimState.isSubmitting
+                          ? null
+                          : (_) => _submit(),
                     ),
                     const SizedBox(height: 24),
                     FilledButton(

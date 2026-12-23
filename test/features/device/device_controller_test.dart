@@ -14,12 +14,12 @@ import '../../support/auth_test_helpers.dart';
 void main() {
   test('parses device fields and UTC creation time', () {
     final device = DeviceResponse.fromJson({
-      'deviceId': 'AMI-123456',
+      'deviceId': '2496934',
       'name': 'AmiMate',
       'createdAt': '2026-10-13T09:00:00.000Z',
     });
 
-    expect(device.deviceId, 'AMI-123456');
+    expect(device.deviceId, '2496934');
     expect(device.name, 'AmiMate');
     expect(device.createdAt.isUtc, isTrue);
   });
@@ -28,7 +28,7 @@ void main() {
     final adapter = ScriptedApiAdapter([
       (
         statusCode: 200,
-        body: '[{"deviceId":"AMI-123456","name":"AmiMate","createdAt":"2026-10-13T09:00:00.000Z"}]',
+        body: '[{"deviceId":"2496934","name":"AmiMate","createdAt":"2026-10-13T09:00:00.000Z"}]',
       ),
     ]);
     final dio = _createDio(adapter);
@@ -37,7 +37,7 @@ void main() {
     final devices = await DeviceRepository(dio).getMyDevices();
 
     expect(devices, hasLength(1));
-    expect(devices.single.deviceId, 'AMI-123456');
+    expect(devices.single.deviceId, '2496934');
     expect(adapter.requests.single.method, 'GET');
     expect(adapter.requests.single.path, 'devices');
   });

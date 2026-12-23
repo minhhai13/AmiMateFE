@@ -5,10 +5,7 @@ import '../data/models/claim_device_request.dart';
 import 'device_controller.dart';
 
 class ClaimDeviceState {
-  const ClaimDeviceState({
-    this.isSubmitting = false,
-    this.failureMessage,
-  });
+  const ClaimDeviceState({this.isSubmitting = false, this.failureMessage});
 
   final bool isSubmitting;
   final String? failureMessage;
