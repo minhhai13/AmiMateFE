@@ -3,7 +3,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
-        android:label="amimate"
+        android:label="AmiMate"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
