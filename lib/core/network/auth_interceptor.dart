@@ -36,10 +36,11 @@ class AuthInterceptor extends Interceptor {
     DioException err,
     ErrorInterceptorHandler handler,
   ) async {
-    final hasToken = err.requestOptions.headers['Authorization'] != null;
+    final sent = err.requestOptions.headers['Authorization'];
     if (err.response?.statusCode == 401 &&
-        hasToken &&
-        !_isPublicAuthEndpoint(err.requestOptions)) {
+        sent != null &&
+        !_isPublicAuthEndpoint(err.requestOptions) &&
+        await _isCurrentToken(sent)) {
       try {
         await tokenStorage.deleteToken();
       } finally {
@@ -48,6 +49,16 @@ class AuthInterceptor extends Interceptor {
     }
 
     handler.next(err);
+  }
+
+  /// Trả lời đến muộn của phiên trước không được đăng xuất tài khoản vừa đăng nhập.
+  Future<bool> _isCurrentToken(Object sent) async {
+    try {
+      final token = await tokenStorage.readToken();
+      return token == null || sent == 'Bearer $token';
+    } on Object {
+      return true;
+    }
   }
 
   bool _isPublicAuthEndpoint(RequestOptions options) {

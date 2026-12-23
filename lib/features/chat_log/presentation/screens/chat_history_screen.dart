@@ -28,9 +28,18 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
   final _scrollController = ScrollController();
   late final AppLifecycleListener _lifecycle;
 
-  /// Để đo vị trí từng chat trên màn hình khi có chat mới chèn vào phía trên.
-  final _tileKeys = <int, GlobalKey>{};
   bool _isSyncing = false;
+
+  // Giữ nguyên chỗ đang xem khi chat mới chèn vào phía trên: chat [_anchorId] làm mốc số 0 của
+  // vùng cuộn, mọi thứ mới hơn nằm ở phía âm nên không đẩy được nó. null là mốc ở đầu trang.
+  static const _headerKey = ValueKey('chat-list-header');
+  static const _anchorKey = ValueKey('chat-list-anchor');
+  final _listKey = GlobalKey();
+  final _tileContexts = <int, BuildContext>{};
+  int? _anchorId;
+
+  /// Hoàn thành khi danh sách hết trôi, hoặc khi màn hình đóng.
+  Completer<void>? _idle;
 
   @override
   void initState() {
@@ -46,6 +55,7 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
 
   @override
   void dispose() {
+    if (_idle?.isCompleted == false) _idle!.complete();
     _lifecycle.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -74,7 +84,9 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
     if (!mounted || _isSyncing) return;
     setState(() => _isSyncing = true);
     try {
-      final result = await ref.read(_provider.notifier).sync(auto: auto);
+      final result = await ref
+          .read(_provider.notifier)
+          .sync(auto: auto, beforeShow: _untilIdle);
       if (result != null) _showMessage(_describe(result, auto: auto));
     } on ApiFailure catch (failure) {
       _showMessage(failure.message);
@@ -117,36 +129,61 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
     }
   }
 
-  double? _topOf(int chatId) {
-    final box = _tileKeys[chatId]?.currentContext?.findRenderObject();
-    return box is RenderBox && box.attached
-        ? box.localToGlobal(Offset.zero).dy
-        : null;
+  /// Đổi vị trí khi danh sách đang trôi sẽ làm nó giật, nên chờ dừng hẳn.
+  Future<void> _untilIdle() async {
+    if (!mounted || !_scrollController.hasClients) return;
+    final scrolling = _scrollController.position.isScrollingNotifier;
+    if (!scrolling.value) return;
+    final idle = _idle = Completer<void>();
+    void onChange() {
+      if (!scrolling.value && !idle.isCompleted) idle.complete();
+    }
+
+    scrolling.addListener(onChange);
+    await idle.future;
+    if (!mounted) return;
+    scrolling.removeListener(onChange);
+    await WidgetsBinding.instance.endOfFrame; // khung hình cuối phải vẽ xong mới đo được
   }
 
-  /// Có chat mới chèn lên trên khi đang cuộn dở: giữ nguyên chỗ đang xem.
+  /// Gọi ngay trước khi vẽ danh sách mới, lúc các chat cũ còn nằm trên màn hình.
   void _holdPosition(ChatListState? previous, ChatListState? next) {
-    if (previous == null ||
-        next == null ||
-        previous.items.isEmpty ||
-        next.items.isEmpty ||
-        previous.items.first.chatId == next.items.first.chatId ||
-        !_scrollController.hasClients ||
-        _scrollController.offset <= 0) {
+    if (previous == null || next == null || !_scrollController.hasClients) {
       return;
     }
-    for (final chat in previous.items) {
-      final before = _topOf(chat.chatId);
-      if (before == null || before < 0) continue;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        final after = mounted ? _topOf(chat.chatId) : null;
-        if (after != null && after != before) {
-          _scrollController.position.correctBy(after - before);
-          _scrollController.position.notifyListeners();
-        }
-      });
+    if (previous.items.firstOrNull?.chatId == next.items.firstOrNull?.chatId) {
       return;
     }
+    final position = _scrollController.position;
+    if (position.extentBefore > 0) {
+      final viewport = _listKey.currentContext?.findRenderObject();
+      final stillListed = {for (final chat in next.items) chat.chatId};
+      _tileContexts.removeWhere((_, context) => !context.mounted);
+      for (final chat in previous.items) {
+        final tile = _tileContexts[chat.chatId]?.findRenderObject();
+        if (tile is! RenderBox || !tile.attached || !tile.hasSize) continue;
+        final top = tile.localToGlobal(Offset.zero, ancestor: viewport).dy;
+        if (top < 0 || !stillListed.contains(chat.chatId)) continue;
+        _anchorId = chat.chatId;
+        position.correctPixels(-top);
+        return;
+      }
+    }
+    _anchorId = null;
+    position.correctPixels(0);
+  }
+
+  Widget _buildTile(ChatSummary chat) {
+    return Builder(
+      key: ValueKey(chat.chatId),
+      builder: (context) {
+        _tileContexts[chat.chatId] = context;
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: _ChatTile(chat: chat, onTap: () => _open(chat)),
+        );
+      },
+    );
   }
 
   @override
@@ -156,6 +193,7 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
       (previous, next) => _holdPosition(previous?.value, next.value),
     );
     final chats = ref.watch(_provider);
+    final canSync = !_isSyncing && chats.hasValue;
 
     return Scaffold(
       appBar: AppBar(
@@ -164,7 +202,7 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
           IconButton(
             key: const Key('chat-history-sync'),
             tooltip: 'Kiểm tra cuộc trò chuyện mới',
-            onPressed: _isSyncing ? null : () => _sync(auto: false),
+            onPressed: canSync ? () => _sync(auto: false) : null,
             icon: _isSyncing
                 ? const SizedBox.square(
                     dimension: 20,
@@ -178,55 +216,7 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
         skipLoadingOnRefresh: false,
         data: (data) => RefreshIndicator(
           onRefresh: () => _sync(auto: false),
-          child: CustomScrollView(
-            controller: _scrollController,
-            physics: const AlwaysScrollableScrollPhysics(),
-            slivers: [
-              SliverToBoxAdapter(
-                child: _DeviceHeader(
-                  title: widget.deviceName ?? widget.deviceId,
-                ),
-              ),
-              if (data.items.isEmpty)
-                const SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: _EmptyChats(),
-                )
-              else
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-                  sliver: SliverList.builder(
-                    itemCount: data.items.length,
-                    itemBuilder: (context, index) {
-                      final chat = data.items[index];
-                      return KeyedSubtree(
-                        key: _tileKeys.putIfAbsent(chat.chatId, GlobalKey.new),
-                        child: _ChatTile(chat: chat, onTap: () => _open(chat)),
-                      );
-                    },
-                  ),
-                ),
-              if (data.isLoadingMore)
-                const SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.all(20),
-                    child: Center(child: CircularProgressIndicator()),
-                  ),
-                )
-              else if (data.loadMoreError != null)
-                SliverToBoxAdapter(
-                  child: TextButton(
-                    onPressed: () =>
-                        ref.read(_provider.notifier).loadMore(retry: true),
-                    child: Text(
-                      'Chưa tải được chat cũ hơn: ${data.loadMoreError} '
-                      'Chạm để thử lại.',
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                ),
-            ],
-          ),
+          child: _buildList(data),
         ),
         error: (error, _) => ChatErrorView(
           title: 'Chưa tải được danh sách chat',
@@ -238,6 +228,64 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
           child: CircularProgressIndicator(key: Key('chat-history-loading')),
         ),
       ),
+    );
+  }
+
+  Widget _buildList(ChatListState data) {
+    final anchor = _anchorId == null
+        ? -1
+        : data.items.indexWhere((chat) => chat.chatId == _anchorId);
+    final newer = anchor < 0
+        ? const <ChatSummary>[]
+        : data.items.sublist(0, anchor);
+    final rest = anchor < 0 ? data.items : data.items.sublist(anchor);
+
+    return CustomScrollView(
+      key: _listKey,
+      controller: _scrollController,
+      center: anchor < 0 ? _headerKey : _anchorKey,
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        SliverToBoxAdapter(
+          key: _headerKey,
+          child: _DeviceHeader(title: widget.deviceName ?? widget.deviceId),
+        ),
+        if (anchor >= 0)
+          // Nằm trước mốc nên xếp ngược từ mốc lên trên.
+          SliverList.builder(
+            itemCount: newer.length,
+            itemBuilder: (context, index) =>
+                _buildTile(newer[newer.length - 1 - index]),
+          ),
+        if (data.items.isEmpty)
+          const SliverFillRemaining(hasScrollBody: false, child: _EmptyChats())
+        else
+          SliverList.builder(
+            key: _anchorKey,
+            itemCount: rest.length,
+            itemBuilder: (context, index) => _buildTile(rest[index]),
+          ),
+        if (data.isLoadingMore)
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.all(20),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+          )
+        else if (data.loadMoreError != null)
+          SliverToBoxAdapter(
+            child: TextButton(
+              onPressed: () =>
+                  ref.read(_provider.notifier).loadMore(retry: true),
+              child: Text(
+                'Chưa tải được chat cũ hơn: ${data.loadMoreError} '
+                'Chạm để thử lại.',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+        const SliverToBoxAdapter(child: SizedBox(height: 12)),
+      ],
     );
   }
 }

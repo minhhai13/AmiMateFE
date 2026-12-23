@@ -1,3 +1,8 @@
+import 'package:amimate/core/network/dio_provider.dart';
+import 'package:amimate/features/chat_log/application/chat_conversation_controller.dart';
+import 'package:amimate/features/chat_log/application/chat_list_controller.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -223,5 +228,122 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Không tìm thấy đoạn chat này.'), findsOneWidget);
     expect(api.calls, isEmpty);
+  });
+
+  /// Chat 9 đã mở và giữ trong RAM; chat 8 chưa tải.
+  (FakeApi, void Function(int), void Function()) twoChats() {
+    var count = 2;
+    var down = false;
+    final api = FakeApi((r) {
+      if (r.path.endsWith('9/messages')) {
+        return down
+            ? failure(502, 'Lỗi.')
+            : ok(
+                pageJson([for (var id = count; id >= 1; id--) messageJson(id)]),
+              );
+      }
+      if (r.path.endsWith('messages')) return ok(pageJson([messageJson(1)]));
+      final chats = [
+        chatJson(9, messageCount: count),
+        chatJson(8, messageCount: null),
+      ];
+      return ok(
+        r.method == 'POST'
+            ? syncJson('COOLDOWN', chats: chats)
+            : pageJson(chats),
+      );
+    });
+    return (api, (n) => count = n, () => down = true);
+  }
+
+  testWidgets('count changed while reloading another chat is not missed', (
+    tester,
+  ) async {
+    final (api, setCount, _) = twoChats();
+    // Đọc lại từ chat 8 trở xuống không chứa chat 9, nên trả cả danh sách để giả trường hợp xấu.
+    final app = ChatTestApp(tester, api);
+    await app.start();
+    await app.openList();
+    await app.openChat(9);
+    await app.back();
+    setCount(3);
+    await tester.tap(find.byKey(const Key('chat-tile-8')));
+    await tester.pumpAndSettle();
+    await app.back();
+    await app.openChat(9);
+    expect(find.text('Tin 3'), findsOneWidget);
+  });
+
+  testWidgets('open chat stays readable when its reload fails', (tester) async {
+    final (api, setCount, goDown) = twoChats();
+    final app = ChatTestApp(tester, api);
+    await app.start();
+    await app.openList();
+    await app.openChat(9);
+    setCount(3);
+    goDown();
+    unawaited(
+      app.container.read(chatListProvider('24').notifier).sync(auto: true),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Tin 2'), findsOneWidget);
+    expect(find.text('Thử lại'), findsNothing);
+  });
+
+  testWidgets('a chat with only blank messages says so and loads older', (
+    tester,
+  ) async {
+    final api = FakeApi((_) => ok(pageJson([messageJson(1, content: ' ')])));
+    final app = ChatTestApp(tester, api);
+    await app.start();
+    await app.openChat(9);
+    expect(find.text('Đoạn chat này không có nội dung.'), findsOneWidget);
+    await app.back();
+
+    api.handler = (r) => ok(
+      r.queryParameters.isEmpty
+          ? pageJson([messageJson(5, content: '')], hasMore: true)
+          : pageJson([messageJson(4)]),
+    );
+    await app.openChat(7);
+    expect(find.text('Tin 4'), findsOneWidget);
+  });
+
+  testWidgets('screen readers hear who is talking', (tester) async {
+    final handle = tester.ensureSemantics();
+    final api = conversation(2);
+    final app = ChatTestApp(tester, api);
+    await app.start();
+    await app.openChat(9);
+    expect(find.bySemanticsLabel(RegExp(r'^Bé\nTin 1')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'^Robot\nTin 2')), findsOneWidget);
+    handle.dispose();
+  });
+
+  test('older messages of a dropped conversation cannot come back', () async {
+    final older = Completer<FakeReply>();
+    var newest = 60;
+    final api = FakeApi(
+      (r) => r.queryParameters.isEmpty
+          ? ok(pageJson([messageJson(newest)], hasMore: true))
+          : older.future,
+    );
+    final container = ProviderContainer(
+      overrides: [dioProvider.overrideWithValue(api.dio)],
+    );
+    addTearDown(container.dispose);
+    final provider = chatConversationProvider((deviceId: '24', chatId: 9));
+    container.listen(provider, (_, _) {});
+    await container.read(provider.future);
+    final late = container.read(provider.notifier).loadOlder();
+    newest = 62;
+    container.invalidate(provider);
+    await container.read(provider.future);
+    older.complete(ok(pageJson([messageJson(59)])));
+    await late;
+    expect(
+      container.read(provider).requireValue.items.map((m) => m.messageId),
+      [62],
+    );
   });
 }

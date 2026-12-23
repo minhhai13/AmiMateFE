@@ -308,6 +308,192 @@ void main() {
     expect(state.isLoadingMore, isFalse);
   });
 
+  /// Mở danh sách 60 chat, chạy [scroll], trả lời đồng bộ với [newChats] chat mới, rồi cho biết
+  /// chat nào đang nằm ở vị trí đầu màn hình.
+  Future<(String, double)> scrollDuringSync(
+    WidgetTester tester,
+    int newChats,
+    Future<void> Function() scroll,
+  ) async {
+    final syncing = Completer<FakeReply>();
+    final stored = [
+      for (var id = 60; id >= 1; id--)
+        chatJson(id, title: id.isEven ? 'Tiêu đề rất dài ' * 5 : 'Chat $id'),
+    ];
+    final api = FakeApi(
+      (r) => r.method == 'POST' ? syncing.future : ok(pageJson(stored)),
+    );
+    final app = ChatTestApp(tester, api);
+    await app.start();
+    unawaited(app.router.push('/devices/24/logs'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await scroll();
+    syncing.complete(
+      ok(
+        syncJson(
+          'UPDATED',
+          newChats: newChats,
+          chats: [
+            for (var id = 60 + newChats; id > 60; id--) chatJson(id),
+            ...stored,
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final first = tester
+        .widgetList(tile)
+        .map((w) => w.key! as ValueKey<String>)
+        .firstWhere((k) => tester.getTopLeft(find.byKey(k)).dy > 60);
+    final result = (first.value, tester.getTopLeft(find.byKey(first)).dy);
+    if (newChats > 0) {
+      for (var i = 0; i < 6; i++) {
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, 3000));
+        await tester.pumpAndSettle();
+      }
+      expect(chatTile(60 + newChats), findsOneWidget);
+      expect(
+        find.textContaining('sẽ hiện sau khi bé nói xong'),
+        findsOneWidget,
+      );
+    }
+    await tester.pumpWidget(const SizedBox());
+    return result;
+  }
+
+  testWidgets('many new chats keep the scroll position', (tester) async {
+    Future<void> scroll() async {
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -900));
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    final without = await scrollDuringSync(tester, 0, scroll);
+    for (final count in [1, 12, 25]) {
+      final (id, dy) = await scrollDuringSync(tester, count, scroll);
+      expect(id, without.$1, reason: '$count chat mới');
+      expect(dy, moreOrLessEquals(without.$2), reason: '$count chat mới');
+    }
+  });
+
+  testWidgets('new chats arriving during a fling do not disturb it', (
+    tester,
+  ) async {
+    Future<void> scroll() async {
+      await tester.fling(
+        find.byType(CustomScrollView),
+        const Offset(0, -500),
+        2500,
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    final without = await scrollDuringSync(tester, 0, scroll);
+    final (id, dy) = await scrollDuringSync(tester, 12, scroll);
+    expect(id, without.$1);
+    expect(dy, moreOrLessEquals(without.$2, epsilon: 0.5));
+  });
+
+  testWidgets('leaving during a fling does not block later syncs', (
+    tester,
+  ) async {
+    final syncing = Completer<FakeReply>();
+    final stored = [for (var id = 60; id >= 1; id--) chatJson(id)];
+    var first = true;
+    final api = FakeApi((r) {
+      if (r.method != 'POST') return ok(pageJson(stored));
+      if (!first) return ok(syncJson('COOLDOWN', chats: stored));
+      first = false;
+      return syncing.future;
+    });
+    final app = ChatTestApp(tester, api);
+    await app.start();
+    unawaited(app.router.push('/devices/24/logs'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.fling(
+      find.byType(CustomScrollView),
+      const Offset(0, -500),
+      3000,
+    );
+    syncing.complete(ok(syncJson('UPDATED', chats: stored)));
+    await tester.pump(const Duration(milliseconds: 20));
+    await app.back();
+    await app.openList();
+    expect(api.calls, [list, autoSync, autoSync]);
+  });
+
+  test(
+    'a sync started before the list was dropped cannot overwrite it',
+    () async {
+      final syncing = Completer<FakeReply>();
+      var chat = 1;
+      final api = FakeApi(
+        (r) => r.method == 'POST'
+            ? syncing.future
+            : ok(pageJson([chatJson(chat)])),
+      );
+      final container = ProviderContainer(
+        overrides: [dioProvider.overrideWithValue(api.dio)],
+      );
+      addTearDown(container.dispose);
+      final provider = chatListProvider('24');
+      container.listen(provider, (_, _) {});
+      await container.read(provider.future);
+      final late = container.read(provider.notifier).sync(auto: true);
+      chat = 2;
+      container.invalidate(provider);
+      await container.read(provider.future);
+      syncing.complete(ok(syncJson('UPDATED', chats: [chatJson(1)])));
+      expect(await late, isNull);
+      expect(container.read(provider).requireValue.items.single.chatId, 2);
+    },
+  );
+
+  testWidgets('robot removed on another phone: its chats are forgotten', (
+    tester,
+  ) async {
+    var owned = true;
+    final api = FakeApi((r) {
+      if (!owned) return failure(404, 'Không tìm thấy thiết bị');
+      if (r.path.endsWith('messages')) return ok(pageJson([messageJson(1)]));
+      return ok(
+        r.method == 'POST'
+            ? syncJson('COOLDOWN', chats: [chatJson(1)])
+            : pageJson([chatJson(1)]),
+      );
+    });
+    final app = ChatTestApp(tester, api);
+    await app.start();
+    await app.openList();
+    await app.openChat(1);
+    await app.back();
+    final container = app.container;
+    const conversation = (deviceId: '24', chatId: 1);
+    expect(container.exists(chatConversationProvider(conversation)), isTrue);
+    owned = false;
+    await tester.tap(syncButton);
+    await tester.pumpAndSettle();
+    expect(chatTile(1), findsNothing);
+    expect(find.text('Không tìm thấy thiết bị'), findsOneWidget);
+    expect(container.exists(chatConversationProvider(conversation)), isFalse);
+  });
+
+  testWidgets('sync button waits for the first load', (tester) async {
+    final loading = Completer<FakeReply>();
+    final api = FakeApi((r) => loading.future);
+    final app = ChatTestApp(tester, api);
+    await app.start();
+    unawaited(app.router.push('/devices/24/logs'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(syncButton);
+    await tester.pump();
+    expect(api.calls, [list]);
+    loading.complete(failure(503, 'Bận.'));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('messageCount null shows "Chưa tải" and is refreshed on return', (
     tester,
   ) async {

@@ -37,6 +37,8 @@ class _UnclaimDialogState extends ConsumerState<_UnclaimDialog> {
   }
 
   Future<void> _submit() async {
+    // Nút chỉ bị khóa sau khi vẽ lại; phím Xong và nút bấm có thể đến cùng lúc.
+    if (ref.read(unclaimControllerProvider).isSubmitting) return;
     if (_password.text.isEmpty) {
       setState(() => _missingPassword = 'Vui lòng nhập mật khẩu.');
       return;

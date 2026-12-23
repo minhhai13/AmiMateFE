@@ -129,6 +129,26 @@ void main() {
       },
     );
 
+    test('late 401 of the previous session keeps the new one', () async {
+      final storage = _MemoryTokenStorage('old-token');
+      final adapter = _RecordingAdapter(
+        statusCode: 401,
+        onFetch: () => storage.token = 'new-token',
+      );
+      var unauthorizedCount = 0;
+      final dio = _createDio(
+        storage,
+        adapter,
+        onUnauthorized: () => unauthorizedCount++,
+      );
+
+      await expectLater(dio.get<void>('devices'), throwsA(isA<DioException>()));
+
+      expect(storage.token, 'new-token');
+      expect(unauthorizedCount, 0);
+      dio.close(force: true);
+    });
+
     test('does not clear a session for invalid login credentials', () async {
       final storage = _MemoryTokenStorage('existing-token');
       final adapter = _RecordingAdapter(statusCode: 401);
@@ -186,7 +206,9 @@ class _MemoryTokenStorage implements TokenStorage {
 }
 
 class _RecordingAdapter implements HttpClientAdapter {
-  _RecordingAdapter({this.statusCode = 200});
+  _RecordingAdapter({this.statusCode = 200, this.onFetch});
+
+  final void Function()? onFetch;
 
   final int statusCode;
   final List<String?> authorizationHeaders = [];
@@ -198,6 +220,7 @@ class _RecordingAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     authorizationHeaders.add(options.headers['Authorization'] as String?);
+    onFetch?.call();
     return ResponseBody.fromString(
       statusCode == 401 ? '{"detail":"Unauthorized"}' : '{}',
       statusCode,

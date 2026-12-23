@@ -212,4 +212,18 @@ void main() {
     );
     expect(api.calls, ['GET devices']);
   });
+
+  testWidgets('keyboard and button in the same frame submit once', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await openDialog(tester);
+    await tester.enterText(password, 'password1');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(api.calls.where((c) => c.contains('unclaim')), hasLength(1));
+    expect(find.text('Chưa có thiết bị nào'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

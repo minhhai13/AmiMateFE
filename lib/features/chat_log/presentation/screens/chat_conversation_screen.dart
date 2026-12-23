@@ -74,57 +74,70 @@ class _ConversationState extends ConsumerState<_Conversation> {
     }
   }
 
+  /// Tin trống bị ẩn nên một trang có thể không đủ lấp màn hình, và khi đó không cuộn để tải tiếp được.
+  void _fillScreen() {
+    if (!mounted) return;
+    if (!_scrollController.hasClients ||
+        _scrollController.position.maxScrollExtent <= 0) {
+      unawaited(ref.read(_provider.notifier).loadOlder());
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return ref
-        .watch(_provider)
-        .when(
-          skipLoadingOnRefresh: false,
-          data: (data) {
-            final messages = data.items
-                .where((message) => message.content.trim().isNotEmpty)
-                .toList(growable: false);
-            final hasFooter =
-                data.isLoadingOlder || data.loadOlderError != null;
-            return ListView.builder(
-              key: const Key('chat-conversation-messages'),
-              controller: _scrollController,
-              reverse: true,
-              padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
-              itemCount: messages.length + (hasFooter ? 1 : 0),
-              itemBuilder: (context, index) {
-                if (index < messages.length) {
-                  return _MessageBubble(message: messages[index]);
-                }
-                if (data.isLoadingOlder) {
-                  return const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Center(child: CircularProgressIndicator()),
-                  );
-                }
-                return TextButton(
-                  onPressed: () =>
-                      ref.read(_provider.notifier).loadOlder(retry: true),
-                  child: Text(
-                    'Chưa tải được tin cũ hơn: ${data.loadOlderError} '
-                    'Chạm để thử lại.',
-                    textAlign: TextAlign.center,
-                  ),
-                );
-              },
-            );
-          },
-          error: (error, _) => ChatErrorView(
-            title: 'Chưa tải được đoạn chat',
-            message: '$error',
-            onRetry: ref.read(_provider.notifier).reload,
-          ),
-          loading: () => const Center(
-            child: CircularProgressIndicator(
-              key: Key('chat-conversation-loading'),
-            ),
+    final conversation = ref.watch(_provider);
+    final data = conversation.value;
+    // Đang có nội dung thì giữ trên màn hình, kể cả khi tải lại hoặc tải lại bị lỗi.
+    if (data != null) return _buildMessages(data);
+    if (conversation.isLoading) {
+      return const Center(
+        child: CircularProgressIndicator(key: Key('chat-conversation-loading')),
+      );
+    }
+    return ChatErrorView(
+      title: 'Chưa tải được đoạn chat',
+      message: '${conversation.error}',
+      onRetry: ref.read(_provider.notifier).reload,
+    );
+  }
+
+  Widget _buildMessages(ChatConversationState data) {
+    final messages = data.items
+        .where((message) => message.content.trim().isNotEmpty)
+        .toList(growable: false);
+    if (data.hasMore) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _fillScreen());
+    }
+    if (messages.isEmpty && !data.hasMore) {
+      return const Center(child: Text('Đoạn chat này không có nội dung.'));
+    }
+    final hasFooter = data.isLoadingOlder || data.loadOlderError != null;
+    return ListView.builder(
+      key: const Key('chat-conversation-messages'),
+      controller: _scrollController,
+      reverse: true,
+      padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
+      itemCount: messages.length + (hasFooter ? 1 : 0),
+      itemBuilder: (context, index) {
+        if (index < messages.length) {
+          return _MessageBubble(message: messages[index]);
+        }
+        if (data.isLoadingOlder) {
+          return const Padding(
+            padding: EdgeInsets.all(16),
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
+        return TextButton(
+          onPressed: () => ref.read(_provider.notifier).loadOlder(retry: true),
+          child: Text(
+            'Chưa tải được tin cũ hơn: ${data.loadOlderError} '
+            'Chạm để thử lại.',
+            textAlign: TextAlign.center,
           ),
         );
+      },
+    );
   }
 }
 
@@ -138,7 +151,7 @@ class _MessageBubble extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final foreground = message.isUser ? colors.onPrimary : colors.onSurface;
 
-    return Align(
+    final bubble = Align(
       alignment: message.isUser ? Alignment.centerRight : Alignment.centerLeft,
       child: ConstrainedBox(
         constraints: BoxConstraints(
@@ -168,6 +181,10 @@ class _MessageBubble extends StatelessWidget {
           ),
         ),
       ),
+    );
+    // Trên màn hình phân biệt bằng màu và vị trí; trình đọc màn hình cần được nghe tên.
+    return MergeSemantics(
+      child: Semantics(label: message.isUser ? 'Bé' : 'Robot', child: bubble),
     );
   }
 

@@ -52,38 +52,56 @@ class ChatListState {
   final String? loadMoreError;
 }
 
+/// Mỗi hàm giữ lại `ref` lúc bắt đầu: Riverpod dùng lại controller sau khi dữ liệu bị xóa, nên chỉ
+/// `ref` cũ mới cho biết kết quả đang chờ có còn dành cho dữ liệu hiện tại không.
 class ChatListController extends AsyncNotifier<ChatListState> {
   ChatListController(this.deviceId);
 
   final String deviceId;
-  var _isSyncing = false;
+  Ref? _syncing;
 
   @override
   Future<ChatListState> build() async {
+    final ref = this.ref;
     final page = await ref.watch(chatRepositoryProvider).getChats(deviceId);
     keepChatsInMemory(ref);
     return ChatListState(items: page.items, hasMore: page.hasMore);
   }
 
   /// Nhờ máy chủ lấy chat mới. Trả về null nếu đang có một lần đồng bộ khác, hoặc danh sách
-  /// này đã đóng. Lỗi: giữ nguyên dữ liệu và ném [ApiFailure] cho màn hình.
-  Future<SyncResult?> sync({required bool auto}) async {
-    if (_isSyncing) return null;
-    _isSyncing = true;
+  /// này đã bị xóa. Lỗi: giữ nguyên dữ liệu và ném [ApiFailure] cho màn hình.
+  ///
+  /// [beforeShow] cho màn hình hoãn việc chèn chat mới, ví dụ đến khi danh sách hết trôi.
+  Future<SyncResult?> sync({
+    required bool auto,
+    Future<void> Function()? beforeShow,
+  }) async {
+    final ref = this.ref;
+    if (identical(_syncing, ref)) return null;
+    _syncing = ref;
     try {
       final result = await ref
           .read(chatRepositoryProvider)
           .sync(deviceId, auto: auto);
+      await beforeShow?.call();
       if (!ref.mounted) return null;
-      _showFirstPage(result.chats);
+      _showFirstPage(ref, result.chats);
       return result;
+    } on ApiFailure catch (failure) {
+      if (!ref.mounted) return null;
+      if (failure.statusCode != 404) rethrow;
+      // Robot vừa bị gỡ, ví dụ trên điện thoại khác: không được xem chat của nó nữa.
+      ref.invalidate(chatConversationProvider);
+      ref.invalidateSelf();
+      return null;
     } finally {
-      _isSyncing = false;
+      if (identical(_syncing, ref)) _syncing = null;
     }
   }
 
   /// Sau một lần lỗi thì chỉ tải lại khi người dùng chạm [retry], không tự gọi theo mỗi lần cuộn.
   Future<void> loadMore({bool retry = false}) async {
+    final ref = this.ref;
     final current = state.value;
     if (current?.loadMoreError != null && !retry) return;
     if (current == null || current.isLoadingMore || !current.hasMore) return;
@@ -110,6 +128,7 @@ class ChatListController extends AsyncNotifier<ChatListState> {
     // Danh sách có thể vừa được thay trong lúc chờ; ghép trang này vào sẽ làm khuyết ở giữa.
     final latest = state.requireValue;
     final fits = latest.items.isNotEmpty && latest.items.last.chatId == before;
+    if (page != null) _forgetStaleConversations(ref, page.items);
     state = AsyncData(
       ChatListState(
         items: page != null && fits
@@ -123,12 +142,14 @@ class ChatListController extends AsyncNotifier<ChatListState> {
 
   /// Đọc lại một chat từ máy chủ, ví dụ sau khi mở chat "Chưa tải". Lỗi thì bỏ qua.
   Future<void> reloadChat(int chatId) async {
+    final ref = this.ref;
     try {
       final page = await ref
           .read(chatRepositoryProvider)
           .getChats(deviceId, before: chatId + 1);
       final current = ref.mounted ? state.value : null;
       if (current == null) return;
+      _forgetStaleConversations(ref, page.items);
       final fresh = {for (final chat in page.items) chat.chatId: chat};
       state = AsyncData(
         ChatListState(
@@ -143,39 +164,37 @@ class ChatListController extends AsyncNotifier<ChatListState> {
     }
   }
 
-  void _showFirstPage(CursorPage<ChatSummary> page) {
+  void _showFirstPage(Ref ref, CursorPage<ChatSummary> page) {
+    _forgetStaleConversations(ref, page.items);
     final current = state.value;
-    if (current == null || current.items.isEmpty) {
-      state = AsyncData(
-        ChatListState(items: page.items, hasMore: page.hasMore),
-      );
-      keepChatsInMemory(ref);
-      return;
-    }
-    _forgetChangedConversations(current.items, page.items);
-    final merged = mergeFirstPage(current.items, current.hasMore, page);
+    final merged = mergeFirstPage(
+      current?.items ?? const [],
+      current?.hasMore ?? false,
+      page,
+    );
     state = AsyncData(
       ChatListState(
         items: merged.items,
         hasMore: merged.hasMore,
-        isLoadingMore: current.isLoadingMore,
-        loadMoreError: current.loadMoreError,
+        isLoadingMore: current?.isLoadingMore ?? false,
+        loadMoreError: current?.loadMoreError,
       ),
     );
+    keepChatsInMemory(ref);
   }
 
-  /// Số tin của một chat bình thường không đổi. Nếu đổi thì nội dung đang giữ đã cũ.
-  void _forgetChangedConversations(
-    List<ChatSummary> old,
-    List<ChatSummary> fresh,
-  ) {
-    final oldCounts = {for (final chat in old) chat.chatId: chat.messageCount};
+  /// Số tin của một chat bình thường không đổi. Nếu khác với nội dung đang giữ trong RAM thì nội
+  /// dung đó đã cũ, lần xem tới phải tải lại.
+  void _forgetStaleConversations(Ref ref, List<ChatSummary> fresh) {
     for (final chat in fresh) {
-      final before = oldCounts[chat.chatId];
-      if (before != null && before != chat.messageCount) {
-        ref.invalidate(
-          chatConversationProvider((deviceId: deviceId, chatId: chat.chatId)),
-        );
+      final conversation = chatConversationProvider((
+        deviceId: deviceId,
+        chatId: chat.chatId,
+      ));
+      if (chat.messageCount == null || !ref.exists(conversation)) continue;
+      final cached = ref.read(conversation).value;
+      if (cached != null && !cached.matches(chat.messageCount!)) {
+        ref.invalidate(conversation);
       }
     }
   }
