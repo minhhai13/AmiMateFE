@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/erase/erase_progress_view.dart';
 import '../../application/unclaim_controller.dart';
 import '../../data/models/device_response.dart';
 
@@ -30,6 +31,9 @@ class _UnclaimDialogState extends ConsumerState<_UnclaimDialog> {
   final _password = TextEditingController();
   String? _missingPassword;
 
+  /// null là chưa chọn: không chọn sẵn, vì chọn vội bên nào cũng có hại.
+  bool? _deleteHistory;
+
   @override
   void dispose() {
     _password.dispose();
@@ -38,7 +42,11 @@ class _UnclaimDialogState extends ConsumerState<_UnclaimDialog> {
 
   Future<void> _submit() async {
     // Nút chỉ bị khóa sau khi vẽ lại; phím Xong và nút bấm có thể đến cùng lúc.
-    if (ref.read(unclaimControllerProvider).isSubmitting) return;
+    final deleteHistory = _deleteHistory;
+    if (deleteHistory == null ||
+        ref.read(unclaimControllerProvider).isSubmitting) {
+      return;
+    }
     if (_password.text.isEmpty) {
       setState(() => _missingPassword = 'Vui lòng nhập mật khẩu.');
       return;
@@ -46,7 +54,11 @@ class _UnclaimDialogState extends ConsumerState<_UnclaimDialog> {
     setState(() => _missingPassword = null);
     final removed = await ref
         .read(unclaimControllerProvider.notifier)
-        .unclaim(widget.device.deviceId, _password.text);
+        .unclaim(
+          widget.device.deviceId,
+          _password.text,
+          deleteHistory: deleteHistory,
+        );
     if (removed && mounted) Navigator.of(context).pop(true);
   }
 
@@ -65,9 +77,41 @@ class _UnclaimDialogState extends ConsumerState<_UnclaimDialog> {
           children: [
             const Text(
               'Tài khoản này sẽ không xem được các cuộc trò chuyện của robot '
-              'nữa.\n\nMã PIN và các cuộc trò chuyện cũ được giữ lại, nên '
-              'người liên kết robot sau sẽ xem được các cuộc trò chuyện cũ '
-              'này.',
+              'nữa. Mã PIN được giữ để liên kết lại.\n\nBạn muốn làm gì với các '
+              'cuộc trò chuyện và trí nhớ của robot?',
+            ),
+            const SizedBox(height: 8),
+            RadioGroup<bool>(
+              groupValue: _deleteHistory,
+              onChanged: (value) {
+                if (!state.isSubmitting) setState(() => _deleteHistory = value);
+              },
+              child: Column(
+                children: [
+                  RadioListTile<bool>(
+                    key: const Key('unclaim-delete'),
+                    value: true,
+                    enabled: !state.isSubmitting,
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Xóa vĩnh viễn'),
+                    subtitle: const Text(
+                      'Mọi cuộc trò chuyện và trí nhớ của robot sẽ bị xóa, '
+                      'không thể khôi phục.',
+                    ),
+                  ),
+                  RadioListTile<bool>(
+                    key: const Key('unclaim-keep'),
+                    value: false,
+                    enabled: !state.isSubmitting,
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Giữ lại'),
+                    subtitle: const Text(
+                      'Người liên kết robot sau sẽ xem được các cuộc trò '
+                      'chuyện này.',
+                    ),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 16),
             TextField(
@@ -81,30 +125,22 @@ class _UnclaimDialogState extends ConsumerState<_UnclaimDialog> {
               decoration: InputDecoration(
                 labelText: 'Mật khẩu tài khoản',
                 errorText: _missingPassword ?? state.failureMessage,
-                errorMaxLines: 3,
+                errorMaxLines: 5,
               ),
             ),
+            EraseProgressView(state),
           ],
         ),
         actions: [
-          TextButton(
-            onPressed: state.isSubmitting
-                ? null
-                : () => Navigator.of(context).pop(false),
-            child: const Text('Hủy'),
+          EraseCancelButton(
+            state: state,
+            onStop: ref.read(unclaimControllerProvider.notifier).stop,
           ),
-          TextButton(
+          EraseSubmitButton(
             key: const Key('unclaim-submit'),
-            onPressed: state.isSubmitting ? null : _submit,
-            style: TextButton.styleFrom(
-              foregroundColor: Theme.of(context).colorScheme.error,
-            ),
-            child: state.isSubmitting
-                ? const SizedBox.square(
-                    dimension: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Text('Gỡ liên kết'),
+            state: state,
+            label: 'Gỡ liên kết',
+            onPressed: _deleteHistory == null ? null : _submit,
           ),
         ],
       ),

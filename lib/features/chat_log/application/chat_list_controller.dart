@@ -60,6 +60,9 @@ class ChatListController extends AsyncNotifier<ChatListState> {
   final String deviceId;
   Ref? _syncing;
 
+  /// Trả lời đến muộn, được máy chủ gửi trước khi xóa, không được đưa các chat này trở lại.
+  final _deletedIds = <int>{};
+
   @override
   Future<ChatListState> build() async {
     final ref = this.ref;
@@ -132,7 +135,7 @@ class ChatListController extends AsyncNotifier<ChatListState> {
     state = AsyncData(
       ChatListState(
         items: page != null && fits
-            ? [...latest.items, ...page.items]
+            ? _withoutDeleted([...latest.items, ...page.items])
             : latest.items,
         hasMore: page != null && fits ? page.hasMore : latest.hasMore,
         loadMoreError: error,
@@ -164,6 +167,41 @@ class ChatListController extends AsyncNotifier<ChatListState> {
     }
   }
 
+  /// Xóa vĩnh viễn một chat. Lỗi: giữ nguyên danh sách và ném [ApiFailure].
+  Future<void> deleteChat(int chatId) async {
+    final ref = this.ref;
+    try {
+      await ref.read(chatRepositoryProvider).deleteChat(deviceId, chatId);
+    } on ApiFailure catch (failure) {
+      if (failure.statusCode != 404) rethrow; // 404: đã bị xóa từ trước
+    }
+    _deletedIds.add(chatId);
+    if (!ref.mounted) return;
+    ref.invalidate(
+      chatConversationProvider((deviceId: deviceId, chatId: chatId)),
+    );
+    final current = state.value;
+    if (current == null) return;
+    final items = _withoutDeleted(current.items);
+    if (items.isEmpty && current.hasMore) {
+      ref.invalidateSelf(); // còn chat cũ hơn chưa tải
+      return;
+    }
+    state = AsyncData(
+      ChatListState(
+        items: items,
+        hasMore: current.hasMore,
+        isLoadingMore: current.isLoadingMore,
+        loadMoreError: current.loadMoreError,
+      ),
+    );
+  }
+
+  List<ChatSummary> _withoutDeleted(List<ChatSummary> chats) => [
+    for (final chat in chats)
+      if (!_deletedIds.contains(chat.chatId)) chat,
+  ];
+
   void _showFirstPage(Ref ref, CursorPage<ChatSummary> page) {
     _forgetStaleConversations(ref, page.items);
     final current = state.value;
@@ -174,7 +212,7 @@ class ChatListController extends AsyncNotifier<ChatListState> {
     );
     state = AsyncData(
       ChatListState(
-        items: merged.items,
+        items: _withoutDeleted(merged.items),
         hasMore: merged.hasMore,
         isLoadingMore: current?.isLoadingMore ?? false,
         loadMoreError: current?.loadMoreError,

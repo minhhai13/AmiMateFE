@@ -42,6 +42,12 @@ class ChatRepository {
     (json) => CursorPage.fromJson(json, ChatMessage.fromJson),
   );
 
+  /// Xóa vĩnh viễn, cả trên Xiaozhi.
+  Future<void> deleteChat(String deviceId, int chatId) => _call(
+    () => _dio.delete<Object?>('devices/$deviceId/chats/$chatId'),
+    (_) {},
+  );
+
   static Future<T> _call<T>(
     Future<Response<Object?>> Function() send,
     T Function(Object? json) parse,

@@ -23,6 +23,8 @@ void main() {
 
   final password = find.byKey(const Key('unclaim-password'));
   final submit = find.byKey(const Key('unclaim-submit'));
+  final keep = find.byKey(const Key('unclaim-keep'));
+  final erase = find.byKey(const Key('unclaim-delete'));
 
   setUp(() {
     owned = true;
@@ -88,25 +90,139 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> choose(WidgetTester tester, Finder option) async {
+    await tester.ensureVisible(option);
+    await tester.tap(option);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> openAndKeep(WidgetTester tester) async {
+    await openDialog(tester);
+    await choose(tester, keep);
+  }
+
+  FakeReply progress(int remaining) =>
+      ok({'done': remaining == 0, 'remaining': remaining});
+
   testWidgets('card shows claimedAt', (tester) async {
     await pumpApp(tester);
     expect(find.textContaining('Đã kết nối 20 thg 12, 2026'), findsOneWidget);
     expect(find.textContaining('07:05'), findsOneWidget);
   });
 
-  testWidgets('dialog warns that the next owner can read old chats', (
+  testWidgets('nothing is chosen in advance and both choices are explained', (
     tester,
   ) async {
     await pumpApp(tester);
     await openDialog(tester);
+    expect(find.textContaining('không thể khôi phục'), findsOneWidget);
     expect(
-      find.textContaining('người liên kết robot sau sẽ xem được'),
+      find.textContaining('Người liên kết robot sau sẽ xem được'),
       findsOneWidget,
     );
+    await tester.enterText(password, 'password1');
+    expect(
+      tester
+          .widget<ButtonStyleButton>(
+            find.descendant(of: submit, matching: find.byType(TextButton)),
+          )
+          .enabled,
+      isFalse,
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(api.calls, ['GET devices']);
+
+    await tester.enterText(password, '');
+    await choose(tester, keep);
     await tester.tap(submit);
     await tester.pumpAndSettle();
     expect(find.text('Vui lòng nhập mật khẩu.'), findsOneWidget);
     expect(api.calls, ['GET devices']);
+  });
+
+  testWidgets('erasing continues over several rounds and shows progress', (
+    tester,
+  ) async {
+    final replies = [progress(35), progress(12), progress(0)];
+    var gate = Completer<void>();
+    onUnclaim = (_) async {
+      await gate.future;
+      final reply = replies.removeAt(0);
+      owned = replies.isNotEmpty;
+      return reply;
+    };
+    await pumpApp(tester);
+    await openDialog(tester);
+    await choose(tester, erase);
+    await tester.enterText(password, 'password1');
+    await tester.tap(submit);
+    await tester.pump(const Duration(milliseconds: 50));
+    for (final text in ['còn 35 mục', 'còn 12 mục']) {
+      final next = Completer<void>();
+      final current = gate;
+      gate = next;
+      current.complete();
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.textContaining(text), findsOneWidget);
+    }
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Chưa có thiết bị nào'), findsOneWidget);
+    final sent = api.requests.where((r) => r.path.endsWith('unclaim'));
+    expect(sent, hasLength(3));
+    expect(sent.first.data, {'password': 'password1', 'deleteHistory': true});
+  });
+
+  testWidgets('no progress stops with an error instead of looping', (
+    tester,
+  ) async {
+    onUnclaim = (_) => progress(7);
+    await pumpApp(tester);
+    await openDialog(tester);
+    await choose(tester, erase);
+    await tester.enterText(password, 'password1');
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Chưa xóa xong'), findsOneWidget);
+    expect(api.calls.where((c) => c.contains('unclaim')), hasLength(4));
+    onUnclaim = (_) {
+      owned = false;
+      return progress(0);
+    };
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.text('Chưa có thiết bị nào'), findsOneWidget);
+  });
+
+  testWidgets('stop ends after the current round and keeps the robot', (
+    tester,
+  ) async {
+    var remaining = 500;
+    onUnclaim = (_) async {
+      await Future<void>.delayed(const Duration(seconds: 1));
+      return progress(remaining -= 10);
+    };
+    await pumpApp(tester);
+    await openDialog(tester);
+    await choose(tester, erase);
+    await tester.enterText(password, 'password1');
+    await tester.tap(submit);
+    await tester.pump(const Duration(milliseconds: 2500));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('erase-stop')));
+    await tester.pump();
+    expect(find.text('Đang dừng...'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Phần đã xóa không thể khôi phục'),
+      findsOneWidget,
+    );
+    expect(api.calls.where((c) => c.contains('unclaim')), hasLength(3));
+    await tester.tap(find.text('Hủy'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mimi'), findsOneWidget);
   });
 
   testWidgets(
@@ -114,7 +230,7 @@ void main() {
     (tester) async {
       onUnclaim = (_) => failure(400, 'Mật khẩu không đúng');
       await pumpApp(tester);
-      await openDialog(tester);
+      await openAndKeep(tester);
       await tester.enterText(password, 'sai');
       await tester.tap(submit);
       await tester.pumpAndSettle();
@@ -122,7 +238,10 @@ void main() {
       expect(password, findsOneWidget);
       expect(storage.token, 'jwt');
       expect(api.requests.last.path, 'devices/24/unclaim');
-      expect(api.requests.last.data, {'password': 'sai'});
+      expect(api.requests.last.data, {
+        'password': 'sai',
+        'deleteHistory': false,
+      });
     },
   );
 
@@ -145,7 +264,7 @@ void main() {
     expect(container.exists(chatListProvider('24')), isTrue);
     expect(container.exists(chatConversationProvider(conversation)), isTrue);
 
-    await openDialog(tester);
+    await openAndKeep(tester);
     await tester.enterText(password, 'password1');
     await tester.tap(submit);
     await tester.pumpAndSettle();
@@ -165,7 +284,7 @@ void main() {
       throw DioException.connectionError(requestOptions: r, reason: 'mất mạng');
     };
     await pumpApp(tester);
-    await openDialog(tester);
+    await openAndKeep(tester);
     await tester.enterText(password, 'password1');
     await tester.tap(submit);
     await tester.pumpAndSettle();
@@ -179,7 +298,7 @@ void main() {
     final reply = Completer<FakeReply>();
     onUnclaim = (_) => reply.future;
     await pumpApp(tester);
-    await openDialog(tester);
+    await openAndKeep(tester);
     await tester.enterText(password, 'password1');
     await tester.tap(submit);
     await tester.pump();
@@ -196,7 +315,7 @@ void main() {
     tester,
   ) async {
     await pumpApp(tester);
-    await openDialog(tester);
+    await openAndKeep(tester);
     await tester.enterText(password, 'password1');
     expect(
       tester.widget<TextField>(find.byType(TextField)).obscureText,
@@ -217,7 +336,7 @@ void main() {
     tester,
   ) async {
     await pumpApp(tester);
-    await openDialog(tester);
+    await openAndKeep(tester);
     await tester.enterText(password, 'password1');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.tap(submit);

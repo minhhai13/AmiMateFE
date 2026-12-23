@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/router/app_router.dart';
 import '../../../auth/application/auth_controller.dart';
+import '../widgets/delete_account_dialog.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -36,7 +37,7 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Quản lý robot và lịch sử hội thoại của gia đình bạn.',
+                      'Quản lý robot và lịch sử hội thoại của bạn.',
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                   ],
@@ -66,6 +67,18 @@ class SettingsScreen extends ConsumerWidget {
                 side: BorderSide(color: Theme.of(context).colorScheme.error),
               ),
             ),
+            const SizedBox(height: 12),
+            TextButton.icon(
+              key: const Key('settings-delete-account'),
+              onPressed: authState.isSubmitting
+                  ? null
+                  : () => _deleteAccount(context, ref),
+              icon: const Icon(Icons.delete_forever_outlined),
+              label: const Text('Xóa tài khoản'),
+              style: TextButton.styleFrom(
+                foregroundColor: Theme.of(context).colorScheme.error,
+              ),
+            ),
             if (authState.failureMessage != null) ...[
               const SizedBox(height: 12),
               Text(
@@ -78,6 +91,16 @@ class SettingsScreen extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _deleteAccount(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final auth = ref.read(authControllerProvider.notifier);
+    if (!await showDeleteAccountDialog(context)) return;
+    await auth.signOut();
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('Đã xóa tài khoản.')));
   }
 
   Future<void> _confirmSignOut(BuildContext context, WidgetRef ref) async {

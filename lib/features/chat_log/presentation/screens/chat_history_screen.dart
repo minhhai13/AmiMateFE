@@ -9,6 +9,7 @@ import '../../../../core/network/api_failure.dart';
 import '../../application/chat_list_controller.dart';
 import '../../data/models/chat_summary.dart';
 import '../../data/models/sync_result.dart';
+import '../widgets/delete_chat_dialog.dart';
 import '../widgets/chat_error_view.dart';
 
 class ChatHistoryScreen extends ConsumerStatefulWidget {
@@ -129,6 +130,30 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
     }
   }
 
+  Future<void> _showActions(ChatSummary chat) async {
+    final delete = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: ListTile(
+          key: const Key('chat-action-delete'),
+          leading: const Icon(Icons.delete_outline),
+          title: const Text('Xóa cuộc trò chuyện'),
+          textColor: Theme.of(context).colorScheme.error,
+          iconColor: Theme.of(context).colorScheme.error,
+          onTap: () => Navigator.of(sheet).pop(true),
+        ),
+      ),
+    );
+    if (delete != true || !mounted) return;
+    final deleted = await showDeleteChatDialog(
+      context,
+      deviceId: widget.deviceId,
+      chat: chat,
+    );
+    if (deleted) _showMessage('Đã xóa cuộc trò chuyện');
+  }
+
   /// Đổi vị trí khi danh sách đang trôi sẽ làm nó giật, nên chờ dừng hẳn.
   Future<void> _untilIdle() async {
     if (!mounted || !_scrollController.hasClients) return;
@@ -153,7 +178,11 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
     if (previous == null || next == null || !_scrollController.hasClients) {
       return;
     }
-    if (previous.items.firstOrNull?.chatId == next.items.firstOrNull?.chatId) {
+    final anchorGone =
+        _anchorId != null &&
+        !next.items.any((chat) => chat.chatId == _anchorId);
+    if (!anchorGone &&
+        previous.items.firstOrNull?.chatId == next.items.firstOrNull?.chatId) {
       return;
     }
     final position = _scrollController.position;
@@ -182,7 +211,11 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
         _tileContexts[chat.chatId] = context;
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: _ChatTile(chat: chat, onTap: () => _open(chat)),
+          child: _ChatTile(
+            chat: chat,
+            onTap: () => _open(chat),
+            onLongPress: () => _showActions(chat),
+          ),
         );
       },
     );
@@ -293,10 +326,15 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
 }
 
 class _ChatTile extends StatelessWidget {
-  const _ChatTile({required this.chat, required this.onTap});
+  const _ChatTile({
+    required this.chat,
+    required this.onTap,
+    required this.onLongPress,
+  });
 
   final ChatSummary chat;
   final VoidCallback onTap;
+  final VoidCallback onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -317,6 +355,7 @@ class _ChatTile extends StatelessWidget {
         ),
         trailing: const Icon(Icons.chevron_right),
         onTap: onTap,
+        onLongPress: onLongPress,
       ),
     );
   }

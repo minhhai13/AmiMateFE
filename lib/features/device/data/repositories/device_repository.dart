@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 
+import '../../../../core/erase/erase_controller.dart';
 import '../../../../core/network/api_failure.dart';
 import '../models/claim_device_request.dart';
 import '../models/device_response.dart';
@@ -33,12 +34,21 @@ class DeviceRepository {
   }
 
   /// Sai mật khẩu: máy chủ trả 400, không phải 401, nên app không tự đăng xuất.
-  Future<void> unclaim(String deviceId, String password) async {
+  ///
+  /// [deleteHistory] có thể cần nhiều lượt; giữ dữ liệu thì luôn xong ngay.
+  Future<EraseProgress> unclaim(
+    String deviceId,
+    String password, {
+    required bool deleteHistory,
+  }) async {
     try {
-      await _dio.post<Object?>(
+      final response = await _dio.post<Object?>(
         'devices/$deviceId/unclaim',
-        data: {'password': password},
+        data: {'password': password, 'deleteHistory': deleteHistory},
       );
+      return deleteHistory
+          ? EraseProgress.fromJson(response.data)
+          : EraseProgress.finished;
     } on DioException catch (error) {
       throw ApiFailure.fromDioException(error);
     }
