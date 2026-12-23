@@ -1,4 +1,4 @@
-package com.example.amimate
+package com.minhhai.amimate
 
 import io.flutter.embedding.android.FlutterActivity
 
