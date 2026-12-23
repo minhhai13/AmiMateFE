@@ -25,7 +25,7 @@ class ChatMessage {
 
   final int messageId;
 
-  /// true là lời của bé, false là lời của robot.
+  /// true là lời của người dùng, false là lời của robot.
   final bool isUser;
   final String content;
   final DateTime createdAt;

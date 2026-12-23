@@ -239,7 +239,7 @@ class _EmptyDevicesState extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'Liên kết robot AmiMate để bắt đầu xem lịch sử hội thoại của bé.',
+              'Liên kết robot AmiMate để bắt đầu xem lịch sử hội thoại.',
               style: Theme.of(context).textTheme.bodyMedium,
               textAlign: TextAlign.center,
             ),

@@ -143,7 +143,9 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
     await idle.future;
     if (!mounted) return;
     scrolling.removeListener(onChange);
-    await WidgetsBinding.instance.endOfFrame; // khung hình cuối phải vẽ xong mới đo được
+    await WidgetsBinding
+        .instance
+        .endOfFrame; // khung hình cuối phải vẽ xong mới đo được
   }
 
   /// Gọi ngay trước khi vẽ danh sách mới, lúc các chat cũ còn nằm trên màn hình.
@@ -339,7 +341,7 @@ class _DeviceHeader extends StatelessWidget {
       child: ListTile(
         leading: const Icon(Icons.smart_toy_outlined, color: Color(0xFF1677D2)),
         title: Text(title),
-        subtitle: const Text('Cuộc trò chuyện sẽ hiện sau khi bé nói xong'),
+        subtitle: const Text('Cuộc trò chuyện sẽ hiện sau khi bạn nói xong'),
       ),
     );
   }

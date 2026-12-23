@@ -45,7 +45,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const Key('login-email')),
-        'parent@example.com',
+        'user@example.com',
       );
       await tester.enterText(
         find.byKey(const Key('login-password')),
@@ -59,7 +59,7 @@ void main() {
       expect(adapter.requests, hasLength(2));
       expect(adapter.requests[0].path, 'auth/login');
       expect(adapter.requests[0].data, {
-        'email': 'parent@example.com',
+        'email': 'user@example.com',
         'password': 'password',
       });
       expect(adapter.requests[1].path, 'devices');
@@ -111,7 +111,7 @@ void main() {
 
       await tester.enterText(
         find.byKey(const Key('register-email')),
-        'parent@example.com',
+        'user@example.com',
       );
       await tester.enterText(
         find.byKey(const Key('register-password')),
@@ -125,7 +125,7 @@ void main() {
       expect(adapter.requests, hasLength(2));
       expect(adapter.requests[0].path, 'auth/register');
       expect(adapter.requests[0].data, {
-        'email': 'parent@example.com',
+        'email': 'user@example.com',
         'password': 'password123',
       });
       expect(adapter.requests[1].path, 'devices');

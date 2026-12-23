@@ -34,7 +34,7 @@ void main() {
         (_) => ok(
           pageJson([
             {
-              ...messageJson(2, content: 'Chào bé'),
+              ...messageJson(2, content: 'Chào bạn'),
               'createdAt': DateTime(
                 2026,
                 10,
@@ -63,7 +63,10 @@ void main() {
       final child = tester.getRect(find.byKey(const Key('message-1')));
       final robot = tester.getRect(find.byKey(const Key('message-2')));
       expect(child.bottom, lessThanOrEqualTo(robot.top));
-      expect(child.center.dx, greaterThan(robot.center.dx)); // bé bên phải
+      expect(
+        child.center.dx,
+        greaterThan(robot.center.dx),
+      ); // người dùng bên phải
       expect(find.text('08:05'), findsOneWidget);
       expect(find.text('08:13'), findsOneWidget);
     },
@@ -315,7 +318,7 @@ void main() {
     final app = ChatTestApp(tester, api);
     await app.start();
     await app.openChat(9);
-    expect(find.bySemanticsLabel(RegExp(r'^Bé\nTin 1')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'^Bạn\nTin 1')), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp(r'^Robot\nTin 2')), findsOneWidget);
     handle.dispose();
   });

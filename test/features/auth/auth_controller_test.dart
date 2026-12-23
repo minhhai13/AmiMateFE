@@ -12,11 +12,11 @@ void main() {
   group('Auth models', () {
     test('serializes the request and parses the BE response', () {
       const request = AuthRequest(
-        email: 'parent@example.com',
+        email: 'user@example.com',
         password: 'password123',
       );
       expect(request.toJson(), {
-        'email': 'parent@example.com',
+        'email': 'user@example.com',
         'password': 'password123',
       });
 
@@ -57,14 +57,14 @@ void main() {
           .read(authControllerProvider.notifier)
           .register(
             const AuthRequest(
-              email: 'parent@example.com',
+              email: 'user@example.com',
               password: 'password123',
             ),
           );
 
       expect(adapter.requests.single.path, 'auth/register');
       expect(adapter.requests.single.data, {
-        'email': 'parent@example.com',
+        'email': 'user@example.com',
         'password': 'password123',
       });
       expect(storage.token, 'test-jwt');
@@ -95,9 +95,7 @@ void main() {
 
     await container
         .read(authControllerProvider.notifier)
-        .login(
-          const AuthRequest(email: 'parent@example.com', password: 'wrong'),
-        );
+        .login(const AuthRequest(email: 'user@example.com', password: 'wrong'));
 
     final state = container.read(authControllerProvider);
     expect(state.status, AuthSessionStatus.unauthenticated);

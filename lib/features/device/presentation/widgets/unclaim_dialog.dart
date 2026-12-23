@@ -67,7 +67,7 @@ class _UnclaimDialogState extends ConsumerState<_UnclaimDialog> {
               'Tài khoản này sẽ không xem được các cuộc trò chuyện của robot '
               'nữa.\n\nMã PIN và các cuộc trò chuyện cũ được giữ lại, nên '
               'người liên kết robot sau sẽ xem được các cuộc trò chuyện cũ '
-              'của bé.',
+              'này.',
             ),
             const SizedBox(height: 16),
             TextField(

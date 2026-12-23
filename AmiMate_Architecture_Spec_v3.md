@@ -6,7 +6,7 @@ Tài liệu này mô tả chi tiết kiến trúc bảo mật, luồng cấp ph�
 
 ## 📌 Lộ Trình Phát Triển (Phased Rollout)
 
-* **Batch 1 (MVP - Giai đoạn hiện tại)**: Tập trung luồng cốt lõi: phụ huynh liên kết Robot bằng cách **nhập mã thủ công** (nhập ID robot và PIN) và **xem lại danh sách lịch sử hội thoại** của bé. Hệ thống xác thực tạm thời dùng **1 mã JWT duy nhất**.
+* **Batch 1 (MVP - Giai đoạn hiện tại)**: Tập trung luồng cốt lõi: người dùng liên kết Robot bằng cách **nhập mã thủ công** (nhập ID robot và PIN) và **xem lại danh sách lịch sử hội thoại** của người dùng. Hệ thống xác thực tạm thời dùng **1 mã JWT duy nhất**.
 * **Batch 2 (Nâng cấp trải nghiệm & Bảo mật)**: 
   * Nâng cấp hệ thống JWT thành cặp **Access Token & Refresh Token**.
   * Bổ sung tính năng **Quét mã QR** để tự động điền mã liên kết Robot (chức năng nhập tay vẫn giữ làm dự phòng).
@@ -33,10 +33,10 @@ AmiMate là hệ sinh thái IoT gồm:
 * **Robot (ESP32)**: Chạy firmware `.bin` tải từ xiaozhi.me, tự kết nối WebSocket tới server Xiaozhi. Robot **không** gọi trực tiếp BE AmiMate.
 * **Xiaozhi (xiaozhi.me)**: Lưu toàn bộ lịch sử hội thoại. Mỗi robot tương ứng một `agentId`.
 * **Server (Spring Boot / PostgreSQL)**: RESTful API, quản lý tài khoản, liên kết robot và đồng bộ lịch sử hội thoại từ Xiaozhi về DB của AmiMate.
-* **Parent App (Flutter)**: App quản lý dành cho phụ huynh.
+* **User App (Flutter)**: App quản lý dành cho người dùng.
 
 **Kiến trúc Bảo mật**: 
-* Parent App dùng **JWT (JSON Web Token)**.
+* User App dùng **JWT (JSON Web Token)**.
 * BE gọi API Xiaozhi bằng **một Bearer token cố định** cấu hình ở biến môi trường `XIAOZHI_BEARER_TOKEN` (không đưa vào FE hay repository).
 * Endpoint đăng ký robot chỉ dành cho quản trị, bảo vệ bằng header `X-Admin-Secret` (biến môi trường `ADMIN_SECRET`).
 * Liên kết thiết bị: **PIN Pairing**. `agentId` của Xiaozhi là số tuần tự nên dễ đoán, vì vậy PIN 6 số là bí mật xác thực quyền sở hữu; sai PIN 5 lần thì khóa robot đó 15 phút.
@@ -50,7 +50,7 @@ AmiMate là hệ sinh thái IoT gồm:
 2. Kỹ sư gọi `POST /api/v1/devices/provision` (Header `X-Admin-Secret`) với `agentId`. Server tạo thiết bị có `deviceId = agentId`, sinh `PIN` (6 số), chỉ lưu hash SHA-256 (`ownerId` = null).
 3. Server trả PIN gốc 1 lần duy nhất. Kỹ sư in `agentId` và `PIN` lên vỏ hộp.
 
-### Giai đoạn 2: Về Tay Phụ Huynh (PIN Pairing)
+### Giai đoạn 2: Về Tay Người Dùng (PIN Pairing)
 1. Khách hàng bóc hộp, tải App, tạo tài khoản và Đăng nhập (nhận JWT).
 2. Khách hàng chọn **"Thêm thiết bị mới"**, nhập tay ID robot (`agentId`) và `PIN` vào App.
 3. App gọi API `/api/v1/devices/claim`. Server băm PIN nhập vào so với DB. Khớp -> cập nhật `ownerId`. Sai PIN nhiều lần bị khóa tạm (HTTP 429).
@@ -65,7 +65,7 @@ AmiMate là hệ sinh thái IoT gồm:
 4. **Claim Device Screen (Thêm Robot)**: Form 2 ô nhập: `ID robot` (chỉ gồm chữ số) và `Mã PIN (6 số)`. (Ghi chú cho AI: Chưa cần code quét QR ở Batch này).
 5. **Chat History Screen**:
    * Màn hình đầu tiên hiển thị danh sách các cuộc hội thoại, mỗi mục đại diện một `chatId` (`sessionId`) và có thời điểm hoạt động gần nhất.
-   * Phụ huynh chọn một cuộc hội thoại để mở màn chi tiết dạng chat, tin nhắn cũ ở phía trên và tin mới nhất ở cuối màn hình.
+   * Người dùng chọn một cuộc hội thoại để mở màn chi tiết dạng chat, tin nhắn cũ ở phía trên và tin mới nhất ở cuối màn hình.
    * Khi mở chi tiết, hiển thị phần mới nhất trước; cuộn lên để tải và xem các tin nhắn cũ hơn theo trang.
 6. **Settings Screen**: Nút Đăng xuất (xóa JWT).
 
@@ -109,7 +109,7 @@ AmiMate là hệ sinh thái IoT gồm:
 * **Request Body:** Giống Đăng ký
 * **Response (200 OK):** Giống Đăng ký
 
-### 4.2. Nhóm Parent App (Bắt buộc Header `Authorization: Bearer <JWT>`)
+### 4.2. Nhóm User App (Bắt buộc Header `Authorization: Bearer <JWT>`)
 
 **A. Lấy danh sách Robot của tôi**
 * **Endpoint:** `GET /api/v1/devices`
@@ -154,7 +154,7 @@ AmiMate là hệ sinh thái IoT gồm:
       "sessionId": "session_abc123",
       "clientMessageId": "xz-88720701-3583508348",
       "userMessage": "Hôm nay thời tiết thế nào?",
-      "botResponse": "Hôm nay trời nắng nhẹ bé nhé.",
+      "botResponse": "Hôm nay trời nắng nhẹ bạn nhé.",
       "createdAt": "2026-10-13T09:30:00.123Z"
     }
   ],

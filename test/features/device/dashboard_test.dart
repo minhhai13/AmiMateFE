@@ -30,7 +30,7 @@ void main() {
       ),
       (
         statusCode: 200,
-        body: '{"items":[{"messageId":2,"role":"ASSISTANT","content":"Hôm nay trời nắng nhẹ bé nhé.","createdAt":"2026-10-13T09:30:01Z"},{"messageId":1,"role":"USER","content":"Hôm nay thời tiết thế nào?","createdAt":"2026-10-13T09:30:00Z"}],"hasMore":false}',
+        body: '{"items":[{"messageId":2,"role":"ASSISTANT","content":"Hôm nay trời nắng nhẹ bạn nhé.","createdAt":"2026-10-13T09:30:01Z"},{"messageId":1,"role":"USER","content":"Hôm nay thời tiết thế nào?","createdAt":"2026-10-13T09:30:00Z"}],"hasMore":false}',
       ),
     ]);
     final dio = _createDashboardDio(adapter);
@@ -65,7 +65,7 @@ void main() {
     await tester.tap(find.byKey(const Key('chat-tile-7')));
     await tester.pumpAndSettle();
     expect(find.text('Hôm nay thời tiết thế nào?'), findsOneWidget);
-    expect(find.text('Hôm nay trời nắng nhẹ bé nhé.'), findsOneWidget);
+    expect(find.text('Hôm nay trời nắng nhẹ bạn nhé.'), findsOneWidget);
     expect(adapter.requests.last.path, 'devices/2496934/chats/7/messages');
     expect(adapter.requests.last.queryParameters, isEmpty);
 

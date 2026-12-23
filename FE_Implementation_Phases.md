@@ -66,7 +66,7 @@ Tài liệu này chia việc dựng FE AmiMate thành các bước nhỏ, có th
 
 **Trạng thái: Hoàn tất.**
 
-**Mục tiêu:** cung cấp nền tảng dùng chung cho mọi API parent app.
+**Mục tiêu:** cung cấp nền tảng dùng chung cho mọi API user app.
 
 **Phạm vi:**
 - Chọn và cấu hình HTTP client (Dio), timeout và Base URL `http://localhost:8080/api/v1`.
@@ -109,7 +109,7 @@ Tài liệu này chia việc dựng FE AmiMate thành các bước nhỏ, có th
 
 **Trạng thái: Hoàn tất.**
 
-**Mục tiêu:** hiển thị robot thuộc tài khoản phụ huynh.
+**Mục tiêu:** hiển thị robot thuộc tài khoản người dùng.
 
 **Phạm vi:**
 - Tạo `DeviceResponse` với `deviceId`, `name`, `createdAt`.
@@ -155,7 +155,7 @@ Tài liệu này chia việc dựng FE AmiMate thành các bước nhỏ, có th
 - Tạo model log và page response theo BE: `items`, `page`, `size`, `totalElements`, `hasNext`.
 - Tạo repository gọi `GET /logs?deviceId=...&page=...&size=...`; bắt đầu `page=0`, mặc định `size=50`.
 - Tạo controller giữ danh sách, trạng thái tải trang tiếp theo và lỗi tải thêm.
-- Dựng danh sách card/timeline hiển thị “Bé nói”, “AmiMate trả lời” và thời gian local.
+- Dựng danh sách card/timeline hiển thị “Bạn nói”, “AmiMate trả lời” và thời gian local.
 - Thêm pull-to-refresh, tải thêm khi gần cuối danh sách, empty state và retry.
 - Chặn gọi trùng trang; dừng tải khi `hasNext == false`.
 
@@ -188,7 +188,7 @@ Tài liệu này chia việc dựng FE AmiMate thành các bước nhỏ, có th
 
 ## Phase 8 — Tích hợp end-to-end và kiểm thử MVP
 
-**Mục tiêu:** kiểm chứng luồng phụ huynh từ lúc mở app đến lúc xem được lịch sử robot.
+**Mục tiêu:** kiểm chứng luồng người dùng từ lúc mở app đến lúc xem được lịch sử robot.
 
 **Phạm vi:**
 - Chạy BE và database local cần thiết; xác nhận iOS Simulator truy cập được `localhost:8080`.
@@ -208,8 +208,8 @@ Tài liệu này chia việc dựng FE AmiMate thành các bước nhỏ, có th
 - Quét QR và quyền camera.
 - Access/refresh token và tự động refresh token.
 - Android/thiết bị thật, production URL và phát hành ứng dụng (Batch 3).
-- Chat realtime, gửi tin nhắn từ phụ huynh, push notification.
-- Quản lý tài khoản, đổi/khôi phục mật khẩu, hồ sơ phụ huynh.
+- Chat realtime, gửi tin nhắn từ người dùng, push notification.
+- Quản lý tài khoản, đổi/khôi phục mật khẩu, hồ sơ người dùng.
 - Đổi tên robot hoặc gỡ/unclaim thiết bị khi BE chưa có API hỗ trợ.
 
 

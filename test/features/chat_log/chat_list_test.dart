@@ -354,7 +354,7 @@ void main() {
       }
       expect(chatTile(60 + newChats), findsOneWidget);
       expect(
-        find.textContaining('sẽ hiện sau khi bé nói xong'),
+        find.textContaining('sẽ hiện sau khi bạn nói xong'),
         findsOneWidget,
       );
     }
@@ -523,7 +523,7 @@ void main() {
     expect(api.calls.last, '$list?before=8');
   });
 
-  testWidgets('shows "Cuộc trò chuyện sẽ hiện sau khi bé nói xong"', (
+  testWidgets('shows "Cuộc trò chuyện sẽ hiện sau khi bạn nói xong"', (
     tester,
   ) async {
     final api = FakeApi(
@@ -533,7 +533,7 @@ void main() {
     await app.start();
     await app.openList();
     expect(
-      find.text('Cuộc trò chuyện sẽ hiện sau khi bé nói xong'),
+      find.text('Cuộc trò chuyện sẽ hiện sau khi bạn nói xong'),
       findsOneWidget,
     );
     expect(find.text('Chưa có cuộc trò chuyện'), findsOneWidget);

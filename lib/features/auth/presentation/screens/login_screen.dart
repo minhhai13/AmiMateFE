@@ -45,12 +45,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      'Chào mừng ba mẹ trở lại',
+                      'Chào mừng bạn trở lại',
                       style: Theme.of(context).textTheme.headlineMedium,
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Đăng nhập để quản lý robot và xem lịch sử hội thoại của bé.',
+                      'Đăng nhập để quản lý robot và xem lịch sử hội thoại.',
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                     const SizedBox(height: 28),

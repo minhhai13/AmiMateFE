@@ -1,6 +1,6 @@
 # AmiMate App
 
-App Flutter cho phụ huynh: liên kết robot bằng PIN và xem các cuộc trò chuyện của bé.
+App Flutter cho người dùng: liên kết robot bằng PIN và xem các cuộc trò chuyện với robot.
 App chỉ gọi [Backend AmiMate](../AmiMateBE/README.md), không bao giờ gọi Xiaozhi.
 
 ## Địa chỉ Backend

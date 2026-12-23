@@ -184,7 +184,7 @@ class _MessageBubble extends StatelessWidget {
     );
     // Trên màn hình phân biệt bằng màu và vị trí; trình đọc màn hình cần được nghe tên.
     return MergeSemantics(
-      child: Semantics(label: message.isUser ? 'Bé' : 'Robot', child: bubble),
+      child: Semantics(label: message.isUser ? 'Bạn' : 'Robot', child: bubble),
     );
   }
 
