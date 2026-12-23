@@ -83,20 +83,67 @@ class AuthController extends Notifier<AuthState> {
       await ref
           .read(authRepositoryProvider)
           .resetPassword(email, code, newPassword);
-      state = const AuthState(status: AuthSessionStatus.unauthenticated);
-      return true;
-    } on ApiFailure catch (failure) {
-      state = AuthState(
-        status: AuthSessionStatus.unauthenticated,
-        failureMessage: failure.message,
-      );
+    } on Object catch (error) {
+      _changeFailed(error);
       return false;
+    }
+    await _forgetToken();
+    state = const AuthState(status: AuthSessionStatus.unauthenticated);
+    return true;
+  }
+
+  /// true khi đã đổi xong; thiết bị này vẫn đăng nhập.
+  Future<bool> changePassword(String current, String newPassword) async {
+    state = state.copyWith(isSubmitting: true, clearFailure: true);
+    final AuthResponse response;
+    try {
+      response = await ref
+          .read(authRepositoryProvider)
+          .changePassword(current, newPassword);
+    } on Object catch (error) {
+      if (error is ApiFailure && error.statusCode == 401) {
+        // Có thể lần trước đã đổi xong nhưng mất mạng lúc nhận trả lời.
+        state = const AuthState(
+          status: AuthSessionStatus.unauthenticated,
+          failureMessage:
+              'Phiên đăng nhập đã kết thúc. Nếu vừa đổi mật khẩu, hãy đăng '
+              'nhập bằng mật khẩu mới.',
+        );
+      } else {
+        _changeFailed(error);
+      }
+      return false;
+    }
+    try {
+      await ref.read(tokenStorageProvider).writeToken(response.token);
     } on Object {
+      await _forgetToken();
       state = const AuthState(
         status: AuthSessionStatus.unauthenticated,
-        failureMessage: 'Không đổi được mật khẩu. Vui lòng thử lại.',
+        failureMessage: 'Đã đổi mật khẩu. Hãy đăng nhập lại bằng mật khẩu mới.',
       );
       return false;
+    }
+    state = const AuthState(status: AuthSessionStatus.authenticated);
+    return true;
+  }
+
+  /// Giữ nguyên phiên: đổi không được thì JWT đang có vẫn dùng được.
+  void _changeFailed(Object error) {
+    state = state.copyWith(
+      isSubmitting: false,
+      failureMessage: error is ApiFailure
+          ? error.message
+          : 'Không đổi được mật khẩu. Vui lòng thử lại.',
+    );
+  }
+
+  /// JWT này không còn hiệu lực, nên xóa không được cũng không sao.
+  Future<void> _forgetToken() async {
+    try {
+      await ref.read(tokenStorageProvider).deleteToken();
+    } on Object {
+      return;
     }
   }
 

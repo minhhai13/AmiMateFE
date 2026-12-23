@@ -49,6 +49,15 @@ class SettingsScreen extends ConsumerWidget {
             Text('Tài khoản', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 8),
             OutlinedButton.icon(
+              key: const Key('settings-change-password'),
+              onPressed: authState.isSubmitting
+                  ? null
+                  : () => context.pushNamed(AppRouteNames.changePassword),
+              icon: const Icon(Icons.lock_reset),
+              label: const Text('Đổi mật khẩu'),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
               key: const Key('settings-sign-out'),
               onPressed: authState.isSubmitting
                   ? null

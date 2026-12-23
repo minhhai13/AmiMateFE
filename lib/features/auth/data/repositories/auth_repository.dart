@@ -29,6 +29,13 @@ class AuthRepository {
         'newPassword': newPassword,
       });
 
+  /// Trả JWT mới cho thiết bị này; các thiết bị khác bị đăng xuất.
+  Future<AuthResponse> changePassword(String current, String newPassword) =>
+      _authenticate('account/password', {
+        'currentPassword': current,
+        'newPassword': newPassword,
+      });
+
   Future<AuthResponse> _authenticate(
     String path,
     Map<String, Object> body,

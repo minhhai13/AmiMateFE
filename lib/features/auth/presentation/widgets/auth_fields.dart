@@ -36,36 +36,104 @@ class EmailField extends StatelessWidget {
   }
 }
 
-class NewPasswordField extends StatefulWidget {
+class NewPasswordField extends StatelessWidget {
   const NewPasswordField({
     super.key,
     required this.controller,
     required this.label,
+    this.differentFrom,
+    this.focusNode,
+    this.nextField,
     this.onSubmitted,
   });
 
   final TextEditingController controller;
   final String label;
+
+  /// Mật khẩu hiện tại, để nhắc khi người dùng nhập lại đúng mật khẩu đó.
+  final TextEditingController? differentFrom;
+  final FocusNode? focusNode;
+
+  /// Ô mà nút "Tiếp" trên bàn phím chuyển tới; null là ô cuối.
+  final FocusNode? nextField;
   final VoidCallback? onSubmitted;
 
   @override
-  State<NewPasswordField> createState() => _NewPasswordFieldState();
+  Widget build(BuildContext context) {
+    return PasswordField(
+      controller: controller,
+      label: label,
+      helperText: 'Từ 8 đến 72 ký tự.',
+      autofillHint: AutofillHints.newPassword,
+      focusNode: focusNode,
+      nextField: nextField,
+      onSubmitted: onSubmitted,
+      validator: _validate,
+    );
+  }
+
+  String? _validate(String password) {
+    if (password.isEmpty) return 'Vui lòng nhập mật khẩu.';
+    if (password.length < 8 || password.length > 72) {
+      return 'Mật khẩu phải có từ 8 đến 72 ký tự.';
+    }
+    if (password == differentFrom?.text) {
+      return 'Mật khẩu mới phải khác mật khẩu hiện tại.';
+    }
+    return null;
+  }
 }
 
-class _NewPasswordFieldState extends State<NewPasswordField> {
+/// Ô mật khẩu có nút hiện/ẩn.
+class PasswordField extends StatefulWidget {
+  const PasswordField({
+    super.key,
+    required this.controller,
+    required this.label,
+    required this.validator,
+    required this.autofillHint,
+    this.helperText,
+    this.focusNode,
+    this.nextField,
+    this.onSubmitted,
+  });
+
+  final TextEditingController controller;
+  final String label;
+  final String? Function(String password) validator;
+  final String autofillHint;
+  final String? helperText;
+  final FocusNode? focusNode;
+
+  /// Ô mà nút "Tiếp" trên bàn phím chuyển tới; null là ô cuối.
+  final FocusNode? nextField;
+  final VoidCallback? onSubmitted;
+
+  @override
+  State<PasswordField> createState() => _PasswordFieldState();
+}
+
+class _PasswordFieldState extends State<PasswordField> {
   bool _visible = false;
 
   @override
   Widget build(BuildContext context) {
+    final onSubmitted = widget.onSubmitted;
+    final nextField = widget.nextField;
     return TextFormField(
       controller: widget.controller,
       obscureText: !_visible,
-      textInputAction: TextInputAction.done,
-      autofillHints: const [AutofillHints.newPassword],
-      onFieldSubmitted: (_) => widget.onSubmitted?.call(),
+      focusNode: widget.focusNode,
+      textInputAction: nextField == null
+          ? TextInputAction.done
+          : TextInputAction.next,
+      // Chỉ rõ ô kế tiếp, vì mặc định con trỏ dừng ở nút hiện/ẩn.
+      onEditingComplete: nextField?.requestFocus,
+      autofillHints: [widget.autofillHint],
+      onFieldSubmitted: onSubmitted == null ? null : (_) => onSubmitted(),
       decoration: InputDecoration(
         labelText: widget.label,
-        helperText: 'Từ 8 đến 72 ký tự.',
+        helperText: widget.helperText,
         prefixIcon: const Icon(Icons.lock_outline),
         suffixIcon: IconButton(
           tooltip: _visible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu',
@@ -77,17 +145,8 @@ class _NewPasswordFieldState extends State<NewPasswordField> {
           ),
         ),
       ),
-      validator: _validate,
+      validator: (value) => widget.validator(value ?? ''),
     );
-  }
-
-  static String? _validate(String? value) {
-    final password = value ?? '';
-    if (password.isEmpty) return 'Vui lòng nhập mật khẩu.';
-    if (password.length < 8 || password.length > 72) {
-      return 'Mật khẩu phải có từ 8 đến 72 ký tự.';
-    }
-    return null;
   }
 }
 

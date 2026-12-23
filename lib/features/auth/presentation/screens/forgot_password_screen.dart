@@ -92,6 +92,12 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       );
   }
 
+  /// Về màn hình đổi mật khẩu nếu mở từ đó, còn lại về đăng nhập.
+  void _leave() {
+    _clearErrors();
+    context.canPop() ? context.pop() : context.goNamed(AppRouteNames.login);
+  }
+
   void _editEmail() {
     _clearErrors();
     setState(() => _verifying = null);
@@ -107,7 +113,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop || auth.isSubmitting) return;
-        verifying == null ? context.goNamed(AppRouteNames.login) : _editEmail();
+        verifying == null ? _leave() : _editEmail();
       },
       child: verifying == null
           ? AuthPage(
@@ -139,10 +145,11 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                   child: const Text('Tôi đã có mã'),
                 ),
                 TextButton(
-                  onPressed: request.isSending
-                      ? null
-                      : () => context.goNamed(AppRouteNames.login),
-                  child: const Text('Quay lại đăng nhập'),
+                  key: const Key('forgot-back'),
+                  onPressed: request.isSending ? null : _leave,
+                  child: Text(
+                    context.canPop() ? 'Quay lại' : 'Quay lại đăng nhập',
+                  ),
                 ),
               ],
             )

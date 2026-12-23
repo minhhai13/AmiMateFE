@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/auth/application/auth_controller.dart';
+import '../../features/auth/presentation/screens/change_password_screen.dart';
 import '../../features/auth/presentation/screens/forgot_password_screen.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/auth/presentation/screens/register_screen.dart';
@@ -22,6 +23,7 @@ abstract final class AppRouteNames {
   static const chatHistory = 'chat-history';
   static const chatConversation = 'chat-conversation';
   static const settings = 'settings';
+  static const changePassword = 'change-password';
 }
 
 abstract final class AppRoutePaths {
@@ -34,6 +36,7 @@ abstract final class AppRoutePaths {
   static const chatHistory = '/devices/:deviceId/logs';
   static const chatConversation = '/devices/:deviceId/logs/:chatId';
   static const settings = '/settings';
+  static const changePassword = '/settings/password';
 }
 
 GoRouter createAppRouter({Ref? ref}) {
@@ -60,7 +63,10 @@ GoRouter createAppRouter({Ref? ref}) {
         return isPublicRoute ? null : AppRoutePaths.login;
       }
 
-      if (isPublicRoute) return AppRoutePaths.dashboard;
+      // Quên mật khẩu cũng mở được từ màn hình đổi mật khẩu.
+      if (isPublicRoute && location != AppRoutePaths.forgotPassword) {
+        return AppRoutePaths.dashboard;
+      }
       return null;
     },
     routes: [
@@ -118,13 +124,20 @@ GoRouter createAppRouter({Ref? ref}) {
         name: AppRouteNames.settings,
         builder: (context, state) => const SettingsScreen(),
       ),
+      GoRoute(
+        path: AppRoutePaths.changePassword,
+        name: AppRouteNames.changePassword,
+        builder: (context, state) => const ChangePasswordScreen(),
+      ),
     ],
   );
 }
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   final router = createAppRouter(ref: ref);
-  ref.listen(authControllerProvider, (previous, next) {
+  // Chỉ khi đăng nhập hoặc đăng xuất: refresh dựng lại các màn hình đang mở,
+  // nên sẽ hủy lệnh quay lại vừa gọi.
+  ref.listen(authControllerProvider.select((state) => state.status), (_, _) {
     router.refresh();
   });
   ref.onDispose(router.dispose);
