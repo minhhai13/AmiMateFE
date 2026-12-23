@@ -32,6 +32,18 @@ class DeviceRepository {
     }
   }
 
+  /// Sai mật khẩu: máy chủ trả 400, không phải 401, nên app không tự đăng xuất.
+  Future<void> unclaim(String deviceId, String password) async {
+    try {
+      await _dio.post<Object?>(
+        'devices/$deviceId/unclaim',
+        data: {'password': password},
+      );
+    } on DioException catch (error) {
+      throw ApiFailure.fromDioException(error);
+    }
+  }
+
   Future<DeviceResponse> claimDevice(ClaimDeviceRequest request) async {
     try {
       final response = await _dio.post<Object?>(

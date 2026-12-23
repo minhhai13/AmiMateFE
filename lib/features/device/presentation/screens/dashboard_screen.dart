@@ -6,6 +6,7 @@ import '../../../../core/network/api_failure.dart';
 import '../../../../core/router/app_router.dart';
 import '../../application/device_controller.dart';
 import '../../data/models/device_response.dart';
+import '../widgets/unclaim_dialog.dart';
 
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
@@ -46,6 +47,7 @@ class DashboardScreen extends ConsumerWidget {
                     pathParameters: {'deviceId': device.deviceId},
                     extra: device.name,
                   ),
+                  onUnclaim: (device) => _unclaim(context, ref, device),
                 ),
         ),
       ),
@@ -65,6 +67,19 @@ class DashboardScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _unclaim(
+    BuildContext context,
+    WidgetRef ref,
+    DeviceResponse device,
+  ) async {
+    final removed = await showUnclaimDialog(context, device);
+    if (!removed || !context.mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('Đã gỡ liên kết robot.')));
+    await ref.read(deviceListProvider.notifier).reload();
+  }
+
   String _errorMessage(Object error) {
     if (error is ApiFailure) return error.message;
     return 'Không thể tải danh sách thiết bị. Vui lòng thử lại.';
@@ -76,11 +91,13 @@ class _DeviceList extends StatelessWidget {
     required this.devices,
     required this.onRefresh,
     required this.onSelect,
+    required this.onUnclaim,
   });
 
   final List<DeviceResponse> devices;
   final Future<void> Function() onRefresh;
   final ValueChanged<DeviceResponse> onSelect;
+  final ValueChanged<DeviceResponse> onUnclaim;
 
   @override
   Widget build(BuildContext context) {
@@ -94,7 +111,11 @@ class _DeviceList extends StatelessWidget {
         separatorBuilder: (context, index) => const SizedBox(height: 12),
         itemBuilder: (context, index) {
           final device = devices[index];
-          return _DeviceCard(device: device, onTap: () => onSelect(device));
+          return _DeviceCard(
+            device: device,
+            onTap: () => onSelect(device),
+            onUnclaim: () => onUnclaim(device),
+          );
         },
       ),
     );
@@ -102,19 +123,20 @@ class _DeviceList extends StatelessWidget {
 }
 
 class _DeviceCard extends StatelessWidget {
-  const _DeviceCard({required this.device, required this.onTap});
+  const _DeviceCard({
+    required this.device,
+    required this.onTap,
+    required this.onUnclaim,
+  });
 
   final DeviceResponse device;
   final VoidCallback onTap;
+  final VoidCallback onUnclaim;
 
   @override
   Widget build(BuildContext context) {
-    final localCreatedAt = device.createdAt.toLocal();
+    final claimedAt = device.claimedAt?.toLocal();
     final localizations = MaterialLocalizations.of(context);
-    final createdDate = localizations.formatMediumDate(localCreatedAt);
-    final createdTime = localizations.formatTimeOfDay(
-      TimeOfDay.fromDateTime(localCreatedAt),
-    );
 
     return Card(
       child: InkWell(
@@ -152,16 +174,28 @@ class _DeviceCard extends StatelessWidget {
                       device.deviceId,
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Đã kết nối $createdDate · $createdTime',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
+                    if (claimedAt != null) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'Đã kết nối ${localizations.formatShortDate(claimedAt)}'
+                        ' · ${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(claimedAt))}',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
                   ],
                 ),
               ),
               const SizedBox(width: 8),
-              const Icon(Icons.chevron_right_rounded),
+              PopupMenuButton<void>(
+                key: Key('device-menu-${device.deviceId}'),
+                tooltip: 'Tùy chọn',
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    onTap: onUnclaim,
+                    child: const Text('Gỡ liên kết robot'),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
