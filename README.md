@@ -6,7 +6,7 @@ App chỉ gọi [Backend AmiMate](../AmiMateBE/README.md), không bao giờ gọ
 ## Địa chỉ Backend
 
 Chọn lúc chạy hoặc build bằng `AMIMATE_BASE_URL`, gồm cả `/api/v1`. Không truyền thì app dùng địa chỉ mặc
-định trong `lib/core/network/api_configuration.dart`, hiện là server Render **cũ**, không dùng được với bản app này.
+định trong `lib/core/network/api_configuration.dart`, hiện là server AWS `https://amimate-api.mywire.org/api/v1`.
 
 | Chạy ở đâu | Địa chỉ |
 |---|---|

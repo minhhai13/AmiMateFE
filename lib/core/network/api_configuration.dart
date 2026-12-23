@@ -5,7 +5,7 @@ class ApiConfiguration {
     return const ApiConfiguration(
       baseUrl: String.fromEnvironment(
         'AMIMATE_BASE_URL',
-        defaultValue: 'https://amimate-backend.onrender.com/api/v1',
+        defaultValue: 'https://amimate-api.mywire.org/api/v1',
       ),
     );
   }
