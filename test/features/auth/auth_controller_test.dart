@@ -60,12 +60,14 @@ void main() {
               email: 'user@example.com',
               password: 'password123',
             ),
+            '123456',
           );
 
       expect(adapter.requests.single.path, 'auth/register');
       expect(adapter.requests.single.data, {
         'email': 'user@example.com',
         'password': 'password123',
+        'code': '123456',
       });
       expect(storage.token, 'test-jwt');
       expect(

@@ -88,7 +88,7 @@ void main() {
       await tester.tap(find.text('Chưa có tài khoản? Đăng ký'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Tạo tài khoản'), findsNWidgets(2));
+      expect(find.text('Tạo tài khoản'), findsOneWidget);
       await tester.tap(find.byKey(const Key('register-submit')));
       await tester.pumpAndSettle();
       expect(find.text('Vui lòng nhập email.'), findsOneWidget);
@@ -119,16 +119,21 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('register-submit')));
       await tester.pumpAndSettle();
+      expect(adapter.requests.single.path, 'auth/register/code');
+      await tester.enterText(find.byKey(const Key('register-code')), '123456');
+      await tester.tap(find.byKey(const Key('register-verify')));
+      await tester.pumpAndSettle();
 
       expect(find.text('Thiết bị của tôi'), findsOneWidget);
       expect(storage.token, 'test-jwt');
-      expect(adapter.requests, hasLength(2));
-      expect(adapter.requests[0].path, 'auth/register');
-      expect(adapter.requests[0].data, {
+      expect(adapter.requests, hasLength(3));
+      expect(adapter.requests[1].path, 'auth/register');
+      expect(adapter.requests[1].data, {
         'email': 'user@example.com',
         'password': 'password123',
+        'code': '123456',
       });
-      expect(adapter.requests[1].path, 'devices');
+      expect(adapter.requests[2].path, 'devices');
 
       dio.close(force: true);
     },

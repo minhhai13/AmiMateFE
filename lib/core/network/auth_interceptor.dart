@@ -61,12 +61,7 @@ class AuthInterceptor extends Interceptor {
     }
   }
 
-  bool _isPublicAuthEndpoint(RequestOptions options) {
-    final segments = options.uri.pathSegments;
-    if (segments.length < 2 || segments[segments.length - 2] != 'auth') {
-      return false;
-    }
-    final endpoint = segments.last;
-    return endpoint == 'login' || endpoint == 'register';
-  }
+  /// Mọi API trong nhóm `auth` đều gọi khi chưa đăng nhập.
+  bool _isPublicAuthEndpoint(RequestOptions options) =>
+      options.uri.pathSegments.contains('auth');
 }

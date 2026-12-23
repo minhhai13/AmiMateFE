@@ -10,19 +10,39 @@ class AuthRepository {
   final Dio _dio;
 
   Future<AuthResponse> login(AuthRequest request) =>
-      _send('auth/login', request);
+      _authenticate('auth/login', request.toJson());
 
-  Future<AuthResponse> register(AuthRequest request) =>
-      _send('auth/register', request);
+  /// Máy chủ trả lời như nhau dù email đã có tài khoản hay chưa.
+  Future<void> requestRegisterCode(String email) =>
+      _post('auth/register/code', {'email': email});
 
-  Future<AuthResponse> _send(String path, AuthRequest request) async {
+  Future<AuthResponse> register(AuthRequest request, String code) =>
+      _authenticate('auth/register', {...request.toJson(), 'code': code});
+
+  Future<void> requestResetCode(String email) =>
+      _post('auth/password/code', {'email': email});
+
+  Future<void> resetPassword(String email, String code, String newPassword) =>
+      _post('auth/password/reset', {
+        'email': email,
+        'code': code,
+        'newPassword': newPassword,
+      });
+
+  Future<AuthResponse> _authenticate(
+    String path,
+    Map<String, Object> body,
+  ) async {
+    final data = await _post(path, body);
+    if (data is! Map<String, dynamic>) {
+      throw const FormatException('Phản hồi xác thực không hợp lệ.');
+    }
+    return AuthResponse.fromJson(data);
+  }
+
+  Future<Object?> _post(String path, Map<String, Object> body) async {
     try {
-      final response = await _dio.post<Object?>(path, data: request.toJson());
-      final data = response.data;
-      if (data is! Map<String, dynamic>) {
-        throw const FormatException('Phản hồi xác thực không hợp lệ.');
-      }
-      return AuthResponse.fromJson(data);
+      return (await _dio.post<Object?>(path, data: body)).data;
     } on DioException catch (error) {
       throw ApiFailure.fromDioException(error);
     }

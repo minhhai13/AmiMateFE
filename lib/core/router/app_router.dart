@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/auth/application/auth_controller.dart';
+import '../../features/auth/presentation/screens/forgot_password_screen.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/auth/presentation/screens/register_screen.dart';
 import '../../features/chat_log/presentation/screens/chat_history_screen.dart';
@@ -15,6 +16,7 @@ abstract final class AppRouteNames {
   static const splash = 'splash';
   static const login = 'login';
   static const register = 'register';
+  static const forgotPassword = 'forgot-password';
   static const dashboard = 'dashboard';
   static const claimDevice = 'claim-device';
   static const chatHistory = 'chat-history';
@@ -26,6 +28,7 @@ abstract final class AppRoutePaths {
   static const splash = '/';
   static const login = '/login';
   static const register = '/register';
+  static const forgotPassword = '/forgot-password';
   static const dashboard = '/dashboard';
   static const claimDevice = '/devices/claim';
   static const chatHistory = '/devices/:deviceId/logs';
@@ -44,7 +47,8 @@ GoRouter createAppRouter({Ref? ref}) {
       final isPublicRoute =
           location == AppRoutePaths.splash ||
           location == AppRoutePaths.login ||
-          location == AppRoutePaths.register;
+          location == AppRoutePaths.register ||
+          location == AppRoutePaths.forgotPassword;
 
       if (sessionStatus == AuthSessionStatus.checking ||
           sessionStatus == AuthSessionStatus.error) {
@@ -74,6 +78,13 @@ GoRouter createAppRouter({Ref? ref}) {
         path: AppRoutePaths.register,
         name: AppRouteNames.register,
         builder: (context, state) => const RegisterScreen(),
+      ),
+      GoRoute(
+        path: AppRoutePaths.forgotPassword,
+        name: AppRouteNames.forgotPassword,
+        builder: (context, state) => ForgotPasswordScreen(
+          initialEmail: state.extra is String ? state.extra as String : null,
+        ),
       ),
       GoRoute(
         path: AppRoutePaths.dashboard,

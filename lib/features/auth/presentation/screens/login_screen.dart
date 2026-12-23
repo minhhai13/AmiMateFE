@@ -125,9 +125,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
                     const SizedBox(height: 12),
                     TextButton(
+                      key: const Key('login-forgot'),
                       onPressed: isSubmitting
                           ? null
-                          : () => context.goNamed(AppRouteNames.register),
+                          : () => _leaveTo(
+                              AppRouteNames.forgotPassword,
+                              extra: _emailController.text.trim(),
+                            ),
+                      child: const Text('Quên mật khẩu?'),
+                    ),
+                    TextButton(
+                      onPressed: isSubmitting
+                          ? null
+                          : () => _leaveTo(AppRouteNames.register),
                       child: const Text('Chưa có tài khoản? Đăng ký'),
                     ),
                   ],
@@ -138,6 +148,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         ),
       ),
     );
+  }
+
+  void _leaveTo(String route, {Object? extra}) {
+    ref.read(authControllerProvider.notifier).clearFailure();
+    context.goNamed(route, extra: extra);
   }
 
   void _submit() {

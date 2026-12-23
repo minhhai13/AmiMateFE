@@ -68,8 +68,38 @@ class AuthController extends Notifier<AuthState> {
   Future<void> login(AuthRequest request) =>
       _authenticate(() => ref.read(authRepositoryProvider).login(request));
 
-  Future<void> register(AuthRequest request) =>
-      _authenticate(() => ref.read(authRepositoryProvider).register(request));
+  Future<void> register(AuthRequest request, String code) => _authenticate(
+    () => ref.read(authRepositoryProvider).register(request, code),
+  );
+
+  /// true khi đã đổi xong. Máy chủ đăng xuất mọi thiết bị, nên phải đăng nhập lại.
+  Future<bool> resetPassword(
+    String email,
+    String code,
+    String newPassword,
+  ) async {
+    state = state.copyWith(isSubmitting: true, clearFailure: true);
+    try {
+      await ref
+          .read(authRepositoryProvider)
+          .resetPassword(email, code, newPassword);
+      state = const AuthState(status: AuthSessionStatus.unauthenticated);
+      return true;
+    } on ApiFailure catch (failure) {
+      state = AuthState(
+        status: AuthSessionStatus.unauthenticated,
+        failureMessage: failure.message,
+      );
+      return false;
+    }
+  }
+
+  /// Để lỗi của màn hình này không hiện ở màn hình khác.
+  void clearFailure() {
+    if (state.failureMessage != null) {
+      state = state.copyWith(clearFailure: true);
+    }
+  }
 
   void sessionExpired() {
     state = const AuthState(status: AuthSessionStatus.unauthenticated);
