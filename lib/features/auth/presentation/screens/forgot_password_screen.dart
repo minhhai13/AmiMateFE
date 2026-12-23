@@ -44,10 +44,32 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
     final sent = await ref
         .read(codeRequestProvider(_purpose).notifier)
         .send(email);
-    if (!sent || !mounted) return;
-    ref.read(authControllerProvider.notifier).clearFailure();
+    if (sent && mounted) _enterCode();
+  }
+
+  /// Cũng dùng khi đã có mã mà màn hình này chưa biết, ví dụ mất mạng đúng lúc máy chủ trả lời.
+  void _enterCode() {
+    if (!_formKey.currentState!.validate()) return;
+    _clearErrors();
     _code.clear();
-    setState(() => _verifying = email);
+    setState(() => _verifying = _email.text.trim());
+  }
+
+  Future<void> _resend() async {
+    _clearErrors();
+    final sent = await ref
+        .read(codeRequestProvider(_purpose).notifier)
+        .send(_verifying!);
+    if (!sent || !mounted) return;
+    _code.clear();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('Đã gửi mã mới')));
+  }
+
+  void _clearErrors() {
+    ref.read(authControllerProvider.notifier).clearFailure();
+    ref.read(codeRequestProvider(_purpose).notifier).clearFailure();
   }
 
   Future<void> _reset() async {
@@ -71,7 +93,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   }
 
   void _editEmail() {
-    ref.read(authControllerProvider.notifier).clearFailure();
+    _clearErrors();
     setState(() => _verifying = null);
   }
 
@@ -112,6 +134,11 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                 ),
                 const SizedBox(height: 12),
                 TextButton(
+                  key: const Key('have-code'),
+                  onPressed: request.isSending ? null : _enterCode,
+                  child: const Text('Tôi đã có mã'),
+                ),
+                TextButton(
                   onPressed: request.isSending
                       ? null
                       : () => context.goNamed(AppRouteNames.login),
@@ -147,8 +174,8 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                 const SizedBox(height: 12),
                 ResendCodeButton(
                   purpose: _purpose,
-                  email: verifying,
                   enabled: !auth.isSubmitting,
+                  onPressed: _resend,
                 ),
                 TextButton(
                   key: const Key('edit-email'),

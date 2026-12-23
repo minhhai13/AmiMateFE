@@ -134,10 +134,13 @@ class AuthErrorText extends StatelessWidget {
     if (message == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 16),
-      child: Text(
-        message!,
-        key: const Key('auth-error'),
-        style: TextStyle(color: Theme.of(context).colorScheme.error),
+      child: Semantics(
+        liveRegion: true,
+        child: Text(
+          message!,
+          key: const Key('auth-error'),
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
       ),
     );
   }
@@ -166,6 +169,7 @@ class SubmitButton extends StatelessWidget {
               child: CircularProgressIndicator(
                 strokeWidth: 2,
                 color: Colors.white,
+                semanticsLabel: 'Đang xử lý',
               ),
             )
           : Text(label),

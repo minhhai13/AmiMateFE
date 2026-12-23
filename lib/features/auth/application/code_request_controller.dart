@@ -77,6 +77,19 @@ class CodeRequestController extends Notifier<CodeRequestState> {
         failureMessage: failure.message,
       );
       return false;
+    } on Object {
+      if (!ref.mounted) return false;
+      state = CodeRequestState(
+        sentTo: previous.sentTo,
+        resendAt: previous.resendAt,
+        failureMessage: 'Không gửi được mã. Vui lòng thử lại.',
+      );
+      return false;
     }
+  }
+
+  void clearFailure() {
+    if (state.failureMessage == null) return;
+    state = CodeRequestState(sentTo: state.sentTo, resendAt: state.resendAt);
   }
 }

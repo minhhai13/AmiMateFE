@@ -10,13 +10,13 @@ class ResendCodeButton extends ConsumerStatefulWidget {
   const ResendCodeButton({
     super.key,
     required this.purpose,
-    required this.email,
     required this.enabled,
+    required this.onPressed,
   });
 
   final CodePurpose purpose;
-  final String email;
   final bool enabled;
+  final VoidCallback onPressed;
 
   @override
   ConsumerState<ResendCodeButton> createState() => _ResendCodeButtonState();
@@ -37,16 +37,6 @@ class _ResendCodeButtonState extends ConsumerState<ResendCodeButton> {
     super.dispose();
   }
 
-  Future<void> _resend() async {
-    final sent = await ref
-        .read(codeRequestProvider(widget.purpose).notifier)
-        .send(widget.email);
-    if (!sent || !mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text('Đã gửi mã mới')));
-  }
-
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(codeRequestProvider(widget.purpose));
@@ -54,7 +44,7 @@ class _ResendCodeButtonState extends ConsumerState<ResendCodeButton> {
     return TextButton(
       key: const Key('resend-code'),
       onPressed: widget.enabled && !state.isSending && seconds == 0
-          ? _resend
+          ? widget.onPressed
           : null,
       child: Text(
         state.isSending

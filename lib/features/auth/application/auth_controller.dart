@@ -91,6 +91,12 @@ class AuthController extends Notifier<AuthState> {
         failureMessage: failure.message,
       );
       return false;
+    } on Object {
+      state = const AuthState(
+        status: AuthSessionStatus.unauthenticated,
+        failureMessage: 'Không đổi được mật khẩu. Vui lòng thử lại.',
+      );
+      return false;
     }
   }
 

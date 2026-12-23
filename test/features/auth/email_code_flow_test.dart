@@ -142,6 +142,42 @@ void main() {
     expect(key('register-submit'), findsOneWidget);
   });
 
+  testWidgets('a code that arrived without a reply can still be entered', (
+    tester,
+  ) async {
+    api.handler = (r) => r.path == 'auth/register/code'
+        ? failure(429, 'Vui lòng thử lại sau 60 giây.')
+        : _happy(r);
+    await toRegisterCode(tester);
+    await tap(tester, 'have-code');
+    expect(find.text('Vui lòng thử lại sau 60 giây.'), findsNothing);
+    await tester.enterText(key('register-code'), '123456');
+    await tap(tester, 'register-verify');
+    expect(api.requests[1].data, containsPair('email', 'a@example.com'));
+    expect(find.text('Thiết bị của tôi'), findsOneWidget);
+  });
+
+  testWidgets('resend replaces the old error with its own result', (
+    tester,
+  ) async {
+    await toRegisterCode(tester);
+    api.handler = (_) => failure(400, 'Mã không đúng hoặc đã hết hạn');
+    await tester.enterText(key('register-code'), '111111');
+    await tap(tester, 'register-verify');
+    await tester.pump(const Duration(seconds: 60));
+
+    api.handler = (_) => failure(429, 'Vui lòng thử lại sau 40 phút.');
+    await tap(tester, 'resend-code');
+    expect(find.text('Mã không đúng hoặc đã hết hạn'), findsNothing);
+    expect(find.text('Vui lòng thử lại sau 40 phút.'), findsOneWidget);
+
+    api.handler = _happy;
+    await tap(tester, 'resend-code');
+    expect(key('auth-error'), findsNothing);
+    expect(find.text('111111'), findsNothing);
+    expect(find.text('Đã gửi mã mới'), findsOneWidget);
+  });
+
   testWidgets('double taps send one request', (tester) async {
     await open(tester);
     await tester.tap(find.text('Chưa có tài khoản? Đăng ký'));
