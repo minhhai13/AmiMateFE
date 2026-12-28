@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/erase/erase_controller.dart';
 import '../../../../core/feel/feel.dart';
 import '../../../../core/feel/feel_settings.dart';
+import '../../../../core/links.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/theme_mode_controller.dart';
 import '../../../../core/widgets/ami_controls.dart';
@@ -141,6 +142,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               style: TextStyle(color: error),
             ),
           ],
+          const SizedBox(height: 22),
+          const _SectionTitle('Thông tin'),
+          Card(
+            margin: EdgeInsets.zero,
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              key: const Key('settings-privacy'),
+              onTap: _openPrivacyPolicy,
+              leading: const Icon(Icons.shield_outlined),
+              title: const Text('Chính sách quyền riêng tư'),
+              trailing: const Icon(Icons.open_in_new_rounded, size: 20),
+            ),
+          ),
           const SizedBox(height: 28),
           Text(
             'AmiMate',
@@ -155,6 +169,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _openPrivacyPolicy() async {
+    final messenger = ScaffoldMessenger.of(context);
+    if (await ref.read(openLinkProvider)(privacyPolicyUrl)) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            'Không mở được trang. Bạn có thể xem tại '
+            '${privacyPolicyUrl.host}${privacyPolicyUrl.path}',
+          ),
+        ),
+      );
   }
 
   Future<void> _deleteAccount(BuildContext context, WidgetRef ref) async {
