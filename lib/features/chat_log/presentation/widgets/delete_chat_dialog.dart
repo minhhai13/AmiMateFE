@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/network/api_failure.dart';
+import '../../../../core/widgets/ami_sheet.dart';
 import '../../application/chat_list_controller.dart';
 import '../../data/models/chat_summary.dart';
 
@@ -11,9 +12,8 @@ Future<bool> showDeleteChatDialog(
   required String deviceId,
   required ChatSummary chat,
 }) async {
-  final deleted = await showDialog<bool>(
-    context: context,
-    barrierDismissible: false,
+  final deleted = await showAmiSheet<bool>(
+    context,
     builder: (_) => _DeleteChatDialog(deviceId: deviceId, chat: chat),
   );
   return deleted ?? false;
@@ -58,30 +58,25 @@ class _DeleteChatDialogState extends ConsumerState<_DeleteChatDialog> {
     final error = Theme.of(context).colorScheme.error;
     return PopScope(
       canPop: !_isDeleting,
-      child: AlertDialog(
-        scrollable: true,
-        title: const Text('Xóa cuộc trò chuyện?'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              '“${widget.chat.displayTitle}” sẽ bị xóa vĩnh viễn, không thể '
-              'khôi phục.\n\nRobot có thể vẫn nhớ một số điều đã nói.',
-            ),
-            if (_failure != null) ...[
-              const SizedBox(height: 16),
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  _failure!,
-                  key: const Key('delete-chat-error'),
-                  style: TextStyle(color: error),
-                ),
+      child: AmiSheetBody(
+        title: 'Xóa cuộc trò chuyện?',
+        content: [
+          Text(
+            '“${widget.chat.displayTitle}” sẽ bị xóa vĩnh viễn, không thể '
+            'khôi phục.\n\nRobot có thể vẫn nhớ một số điều đã nói.',
+          ),
+          if (_failure != null) ...[
+            const SizedBox(height: 16),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                _failure!,
+                key: const Key('delete-chat-error'),
+                style: TextStyle(color: error),
               ),
-            ],
+            ),
           ],
-        ),
+        ],
         actions: [
           TextButton(
             onPressed: _isDeleting
@@ -92,7 +87,7 @@ class _DeleteChatDialogState extends ConsumerState<_DeleteChatDialog> {
           TextButton(
             key: const Key('delete-chat-confirm'),
             onPressed: _isDeleting ? null : _delete,
-            style: TextButton.styleFrom(foregroundColor: error),
+            style: sheetButtonStyle(context, isDanger: true),
             child: _isDeleting
                 ? const SizedBox.square(
                     dimension: 18,

@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/feel/feel.dart';
 import '../../../../core/router/app_router.dart';
+import '../../../../core/widgets/ami_controls.dart';
+import '../../../../core/widgets/face_form_page.dart';
 import '../../application/auth_controller.dart';
 import '../widgets/auth_fields.dart';
-import '../widgets/auth_page.dart';
 
 class ChangePasswordScreen extends ConsumerStatefulWidget {
   const ChangePasswordScreen({super.key});
@@ -35,7 +37,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
 
   Future<void> _submit() async {
     if (ref.read(authControllerProvider).isSubmitting ||
-        !_formKey.currentState!.validate()) {
+        !_formKey.validateWithFace()) {
       return;
     }
     final messenger = ScaffoldMessenger.of(context);
@@ -43,6 +45,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
         .read(authControllerProvider.notifier)
         .changePassword(_current.text, _new.text);
     if (!changed || !mounted) return;
+    Feel.play(FeelEvent.success);
     context.pop();
     messenger
       ..hideCurrentSnackBar()
@@ -71,7 +74,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
         _clearError();
         context.pop();
       },
-      child: AuthPage(
+      child: FaceFormPage(
         appBarTitle: 'Đổi mật khẩu',
         title: 'Đổi mật khẩu',
         subtitle:
@@ -104,7 +107,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
             focusNode: _newFocus,
             nextField: _againFocus,
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
           PasswordField(
             key: const Key('change-again'),
             controller: _again,
@@ -116,7 +119,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                 value == _new.text ? null : 'Hai mật khẩu mới chưa giống nhau.',
           ),
           AuthErrorText(auth.failureMessage),
-          const SizedBox(height: 24),
+          const SizedBox(height: 18),
           SubmitButton(
             key: const Key('change-submit'),
             label: 'Đổi mật khẩu',

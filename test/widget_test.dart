@@ -30,7 +30,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Đăng nhập'), findsNWidgets(2));
+      expect(find.byKey(const Key('login-submit')), findsOneWidget);
       expect(find.byKey(const Key('login-email')), findsOneWidget);
 
       final container = ProviderScope.containerOf(
@@ -38,7 +38,7 @@ void main() {
       );
       container.read(appRouterProvider).go('/devices/claim');
       await tester.pumpAndSettle();
-      expect(find.text('Đăng nhập'), findsNWidgets(2));
+      expect(find.byKey(const Key('login-submit')), findsOneWidget);
       expect(find.text('Thêm thiết bị'), findsNothing);
 
       container.read(appRouterProvider).go('/login');
@@ -51,7 +51,7 @@ void main() {
         find.byKey(const Key('login-password')),
         'password',
       );
-      await tester.tap(find.byKey(const Key('login-submit')));
+      await tapVisible(tester, find.byKey(const Key('login-submit')));
       await tester.pumpAndSettle();
 
       expect(find.text('Thiết bị của tôi'), findsOneWidget);
@@ -85,11 +85,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Chưa có tài khoản? Đăng ký'));
+      await tapVisible(tester, find.text('Chưa có tài khoản? Đăng ký'));
       await tester.pumpAndSettle();
 
       expect(find.text('Tạo tài khoản'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('register-submit')));
+      await tapVisible(tester, find.byKey(const Key('register-submit')));
       await tester.pumpAndSettle();
       expect(find.text('Vui lòng nhập email.'), findsOneWidget);
       expect(find.text('Vui lòng nhập mật khẩu.'), findsOneWidget);
@@ -103,7 +103,7 @@ void main() {
         find.byKey(const Key('register-password')),
         'short',
       );
-      await tester.tap(find.byKey(const Key('register-submit')));
+      await tapVisible(tester, find.byKey(const Key('register-submit')));
       await tester.pumpAndSettle();
       expect(find.text('Vui lòng nhập email hợp lệ.'), findsOneWidget);
       expect(find.text('Mật khẩu phải có từ 8 đến 72 ký tự.'), findsOneWidget);
@@ -117,11 +117,11 @@ void main() {
         find.byKey(const Key('register-password')),
         'password123',
       );
-      await tester.tap(find.byKey(const Key('register-submit')));
+      await tapVisible(tester, find.byKey(const Key('register-submit')));
       await tester.pumpAndSettle();
       expect(adapter.requests.single.path, 'auth/register/code');
       await tester.enterText(find.byKey(const Key('register-code')), '123456');
-      await tester.tap(find.byKey(const Key('register-verify')));
+      await tapVisible(tester, find.byKey(const Key('register-verify')));
       await tester.pumpAndSettle();
 
       expect(find.text('Thiết bị của tôi'), findsOneWidget);
@@ -183,8 +183,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Cài đặt'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('AmiMate'), 200);
       expect(find.text('AmiMate'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('settings-sign-out')));
+      await tapVisible(tester, find.byKey(const Key('settings-sign-out')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('settings-sign-out-cancel')));
       await tester.pumpAndSettle();
@@ -192,18 +193,18 @@ void main() {
       expect(storage.token, 'existing-jwt');
       expect(find.text('Cài đặt'), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('settings-sign-out')));
+      await tapVisible(tester, find.byKey(const Key('settings-sign-out')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('settings-sign-out-confirm')));
       await tester.pumpAndSettle();
 
       expect(storage.token, isNull);
-      expect(find.text('Đăng nhập'), findsNWidgets(2));
+      expect(find.byKey(const Key('login-submit')), findsOneWidget);
       expect(find.text('Cài đặt'), findsNothing);
 
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('Đăng nhập'), findsNWidgets(2));
+      expect(find.byKey(const Key('login-submit')), findsOneWidget);
       expect(find.text('Thiết bị của tôi'), findsNothing);
 
       dio.close(force: true);
@@ -240,7 +241,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(storage.token, isNull);
-    expect(find.text('Đăng nhập'), findsNWidgets(2));
+    expect(find.byKey(const Key('login-submit')), findsOneWidget);
     expect(find.text('Thiết bị của tôi'), findsNothing);
     expect(adapter.requests.single.path, 'devices');
     expect(
@@ -250,7 +251,7 @@ void main() {
 
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('Đăng nhập'), findsNWidgets(2));
+    expect(find.byKey(const Key('login-submit')), findsOneWidget);
     expect(find.text('Thiết bị của tôi'), findsNothing);
 
     dio.close(force: true);

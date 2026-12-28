@@ -23,6 +23,7 @@ void main() {
 
   Future<void> tap(WidgetTester tester, String value) async {
     await tester.ensureVisible(key(value));
+    await tester.pumpAndSettle();
     await tester.tap(key(value));
     await tester.pumpAndSettle();
   }

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:amimate/core/feel/feel.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -7,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/chat_test_app.dart';
 import '../../support/fake_api.dart';
+import '../../support/recording_feel.dart';
 
 void main() {
   late List<int> stored;
@@ -68,6 +70,54 @@ void main() {
     expect(tile(2), findsNothing);
     expect(tile(1), findsOneWidget);
     expect(find.text('Đã xóa cuộc trò chuyện'), findsOneWidget);
+  });
+
+  testWidgets('the three dots offer the same delete option', (tester) async {
+    final api = createApi();
+    final app = ChatTestApp(tester, api);
+    await app.start();
+    await app.openList();
+    await tester.tap(find.byKey(const Key('chat-menu-2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chat-action-delete')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('delete-chat-confirm')));
+    await tester.pumpAndSettle();
+    expect(api.calls.last, 'DELETE devices/24/chats/2');
+    expect(tile(2), findsNothing);
+  });
+
+  testWidgets('chats below wait for the deleted one to dissolve', (
+    tester,
+  ) async {
+    final app = ChatTestApp(tester, createApi());
+    await app.start();
+    await app.openList();
+    final deleted = tester.getTopLeft(tile(2)).dy;
+    final below = tester.getTopLeft(tile(1)).dy;
+
+    await delete(tester, 2);
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(tile(2), findsNothing);
+    expect(tester.getTopLeft(tile(1)).dy, moreOrLessEquals(below, epsilon: 1));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(tile(1)).dy,
+      moreOrLessEquals(deleted, epsilon: 1),
+    );
+  });
+
+  testWidgets('holding and deleting each have their own sound', (tester) async {
+    final app = ChatTestApp(tester, createApi());
+    await app.start();
+    await app.openList();
+    final feel = RecordingFeel();
+    await delete(tester, 2);
+    await tester.pumpAndSettle();
+    expect(feel.sounds, containsAllInOrder(['swipe', 'dust']));
+    expect(feel.haptics, [FeelEvent.hold, FeelEvent.dust]);
   });
 
   testWidgets('cancel deletes nothing', (tester) async {

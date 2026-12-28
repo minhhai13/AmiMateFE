@@ -68,7 +68,7 @@ void main() {
 
     await tester.enterText(find.byKey(const Key('claim-device-id')), '   ');
     await tester.enterText(find.byKey(const Key('claim-pin-code')), '12345');
-    await tester.tap(find.byKey(const Key('claim-submit')));
+    await tapVisible(tester, find.byKey(const Key('claim-submit')));
     await tester.pumpAndSettle();
 
     expect(find.text('Vui lòng nhập ID robot.'), findsOneWidget);
@@ -97,7 +97,7 @@ void main() {
       '1234567890123456789',
     );
     await tester.enterText(find.byKey(const Key('claim-pin-code')), '123456');
-    await tester.tap(find.byKey(const Key('claim-submit')));
+    await tapVisible(tester, find.byKey(const Key('claim-submit')));
     await tester.pumpAndSettle();
 
     expect(find.text('ID robot gồm tối đa 18 chữ số.'), findsOneWidget);
@@ -138,7 +138,7 @@ void main() {
 
     await tester.enterText(find.byKey(const Key('claim-device-id')), '2496934');
     await tester.enterText(find.byKey(const Key('claim-pin-code')), '001234');
-    await tester.tap(find.byKey(const Key('claim-submit')));
+    await tapVisible(tester, find.byKey(const Key('claim-submit')));
     await tester.pumpAndSettle();
 
     expect(find.text('AmiMate'), findsOneWidget);
@@ -179,7 +179,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('claim-device-id')), '2496934');
     await tester.enterText(find.byKey(const Key('claim-pin-code')), '001234');
-    await tester.tap(find.byKey(const Key('claim-submit')));
+    await tapVisible(tester, find.byKey(const Key('claim-submit')));
     await tester.pumpAndSettle();
 
     expect(find.text('Thêm thiết bị'), findsOneWidget);
@@ -226,12 +226,14 @@ void main() {
 
     await tester.enterText(find.byKey(const Key('claim-device-id')), '2496934');
     await tester.enterText(find.byKey(const Key('claim-pin-code')), '001234');
-    await tester.tap(find.byKey(const Key('claim-submit')));
+    await tapVisible(tester, find.byKey(const Key('claim-submit')));
     await tester.pumpAndSettle();
     expect(find.text(invalidPinMessage), findsOneWidget);
 
+    await tester.pump(const Duration(seconds: 4)); // thông báo cũ tắt
+    await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('claim-device-id')), '2496935');
-    await tester.tap(find.byKey(const Key('claim-submit')));
+    await tapVisible(tester, find.byKey(const Key('claim-submit')));
     await tester.pumpAndSettle();
     expect(find.text(missingDeviceMessage), findsOneWidget);
     expect(find.text('Thêm thiết bị'), findsOneWidget);

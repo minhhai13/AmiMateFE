@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/network/api_failure.dart';
+import '../../../../core/widgets/ami_sheet.dart';
 import '../../application/device_controller.dart';
 
 /// Trả về tên mới, hoặc null nếu tên không đổi.
@@ -9,9 +10,8 @@ Future<String?> showRenameDeviceDialog(
   BuildContext context, {
   required String deviceId,
   required String currentName,
-}) => showDialog<String>(
-  context: context,
-  barrierDismissible: false,
+}) => showAmiSheet<String>(
+  context,
   builder: (_) =>
       _RenameDeviceDialog(deviceId: deviceId, currentName: currentName),
 );
@@ -92,43 +92,49 @@ class _RenameDeviceDialogState extends ConsumerState<_RenameDeviceDialog> {
   Widget build(BuildContext context) {
     return PopScope(
       canPop: !_isSaving,
-      child: AlertDialog(
-        scrollable: true,
-        title: const Text('Đổi tên robot'),
-        content: Form(
-          key: _formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextFormField(
-                key: const Key('rename-name'),
-                controller: _name,
-                autofocus: true,
-                readOnly: _isSaving,
-                autocorrect: false, // tên riêng, bàn phím không được tự sửa
-                textCapitalization: TextCapitalization.sentences,
-                textInputAction: TextInputAction.done,
-                decoration: const InputDecoration(labelText: 'Tên robot'),
-                validator: _validate,
-                onFieldSubmitted: (_) => _save(),
-              ),
-              if (_failure != null) ...[
-                const SizedBox(height: 16),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    _failure!,
-                    key: const Key('rename-error'),
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+      child: AmiSheetBody(
+        title: 'Đổi tên robot',
+        content: [
+          const SizedBox(height: 6),
+          Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextFormField(
+                  key: const Key('rename-name'),
+                  controller: _name,
+                  autofocus: true,
+                  readOnly: _isSaving,
+                  autocorrect: false, // tên riêng, bàn phím không được tự sửa
+                  textCapitalization: TextCapitalization.sentences,
+                  textInputAction: TextInputAction.done,
+                  decoration: const InputDecoration(
+                    labelText: 'Tên robot',
+                    helperText: 'Tên này chỉ hiển thị trong app.',
+                    prefixIcon: Icon(Icons.smart_toy_outlined),
+                  ),
+                  validator: _validate,
+                  onFieldSubmitted: (_) => _save(),
+                ),
+                if (_failure != null) ...[
+                  const SizedBox(height: 16),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _failure!,
+                      key: const Key('rename-error'),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
                     ),
                   ),
-                ),
+                ],
               ],
-            ],
+            ),
           ),
-        ),
+        ],
         actions: [
           TextButton(
             onPressed: _isSaving ? null : () => Navigator.of(context).pop(),

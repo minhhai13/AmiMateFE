@@ -44,7 +44,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('dashboard-settings')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('settings-delete-account')));
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('settings-delete-account')),
+      200,
+    );
+    await tapVisible(tester, find.byKey(const Key('settings-delete-account')));
     await tester.pumpAndSettle();
   }
 

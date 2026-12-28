@@ -52,7 +52,7 @@ void main() {
 
   Future<void> toRegisterCode(WidgetTester tester) async {
     await open(tester);
-    await tester.tap(find.text('Chưa có tài khoản? Đăng ký'));
+    await tapVisible(tester, find.text('Chưa có tài khoản? Đăng ký'));
     await tester.pumpAndSettle();
     await tester.enterText(key('register-email'), ' a@example.com ');
     await tester.enterText(key('register-password'), 'password123');
@@ -180,7 +180,7 @@ void main() {
 
   testWidgets('double taps send one request', (tester) async {
     await open(tester);
-    await tester.tap(find.text('Chưa có tài khoản? Đăng ký'));
+    await tapVisible(tester, find.text('Chưa có tài khoản? Đăng ký'));
     await tester.pumpAndSettle();
     await tester.enterText(key('register-email'), 'a@example.com');
     await tester.enterText(key('register-password'), 'password123');
@@ -260,8 +260,7 @@ void main() {
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await open(tester);
-    await tester.ensureVisible(find.text('Chưa có tài khoản? Đăng ký'));
-    await tester.tap(find.text('Chưa có tài khoản? Đăng ký'));
+    await tapVisible(tester, find.text('Chưa có tài khoản? Đăng ký'));
     await tester.pumpAndSettle();
     await tester.enterText(key('register-email'), 'a@example.com');
     await tester.enterText(key('register-password'), 'password123');

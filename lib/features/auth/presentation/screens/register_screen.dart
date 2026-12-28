@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/feel/feel.dart';
 import '../../../../core/router/app_router.dart';
+import '../../../../core/widgets/ami_controls.dart';
+import '../../../../core/widgets/face_form_page.dart';
 import '../../application/auth_controller.dart';
 import '../../application/code_request_controller.dart';
 import '../../data/models/auth_request.dart';
 import '../widgets/auth_fields.dart';
-import '../widgets/auth_page.dart';
 import '../widgets/resend_code_button.dart';
 
 /// Hai bước trên một màn hình, để mật khẩu chỉ nằm trong bộ nhớ của màn hình này.
@@ -38,7 +40,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   }
 
   Future<void> _sendCode() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (!_formKey.validateWithFace()) return;
     final email = _email.text.trim();
     final sent = await ref
         .read(codeRequestProvider(_purpose).notifier)
@@ -48,7 +50,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
   /// Cũng dùng khi đã có mã mà màn hình này chưa biết, ví dụ mất mạng đúng lúc máy chủ trả lời.
   void _enterCode() {
-    if (!_formKey.currentState!.validate()) return;
+    if (!_formKey.validateWithFace()) return;
     _clearErrors();
     _code.clear();
     setState(() => _verifying = _email.text.trim());
@@ -60,6 +62,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         .read(codeRequestProvider(_purpose).notifier)
         .send(_verifying!);
     if (!sent || !mounted) return;
+    Feel.play(FeelEvent.success);
     _code.clear();
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -73,7 +76,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
   void _register() {
     if (ref.read(authControllerProvider).isSubmitting ||
-        !_formKey.currentState!.validate()) {
+        !_formKey.validateWithFace()) {
       return;
     }
     ref
@@ -96,7 +99,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     final verifying = _verifying;
 
     if (verifying == null) {
-      return AuthPage(
+      return FaceFormPage(
         key: const ValueKey('register-step-1'),
         appBarTitle: 'Tạo tài khoản',
         title: 'Bắt đầu cùng AmiMate',
@@ -104,7 +107,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         formKey: _formKey,
         children: [
           EmailField(key: const Key('register-email'), controller: _email),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
           NewPasswordField(
             key: const Key('register-password'),
             controller: _password,
@@ -112,14 +115,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             onSubmitted: _sendCode,
           ),
           AuthErrorText(request.failureMessage),
-          const SizedBox(height: 24),
+          const SizedBox(height: 18),
           SubmitButton(
             key: const Key('register-submit'),
             label: 'Tiếp tục',
             isBusy: request.isSending,
             onPressed: _sendCode,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           TextButton(
             key: const Key('have-code'),
             onPressed: request.isSending ? null : _enterCode,
@@ -140,7 +143,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !auth.isSubmitting) _editEmail();
       },
-      child: AuthPage(
+      child: FaceFormPage(
         key: const ValueKey('register-step-2'),
         appBarTitle: 'Tạo tài khoản',
         title: 'Nhập mã xác minh',
@@ -155,14 +158,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             onSubmitted: _register,
           ),
           AuthErrorText(auth.failureMessage ?? request.failureMessage),
-          const SizedBox(height: 24),
+          const SizedBox(height: 18),
           SubmitButton(
             key: const Key('register-verify'),
             label: 'Tạo tài khoản',
             isBusy: auth.isSubmitting,
             onPressed: _register,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           ResendCodeButton(
             purpose: _purpose,
             enabled: !auth.isSubmitting,

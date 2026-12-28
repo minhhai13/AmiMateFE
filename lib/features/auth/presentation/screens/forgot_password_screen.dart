@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/feel/feel.dart';
 import '../../../../core/router/app_router.dart';
+import '../../../../core/widgets/ami_controls.dart';
+import '../../../../core/widgets/face_form_page.dart';
 import '../../application/auth_controller.dart';
 import '../../application/code_request_controller.dart';
 import '../widgets/auth_fields.dart';
-import '../widgets/auth_page.dart';
 import '../widgets/resend_code_button.dart';
 
 class ForgotPasswordScreen extends ConsumerStatefulWidget {
@@ -39,7 +41,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   }
 
   Future<void> _sendCode() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (!_formKey.validateWithFace()) return;
     final email = _email.text.trim();
     final sent = await ref
         .read(codeRequestProvider(_purpose).notifier)
@@ -49,7 +51,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
 
   /// Cũng dùng khi đã có mã mà màn hình này chưa biết, ví dụ mất mạng đúng lúc máy chủ trả lời.
   void _enterCode() {
-    if (!_formKey.currentState!.validate()) return;
+    if (!_formKey.validateWithFace()) return;
     _clearErrors();
     _code.clear();
     setState(() => _verifying = _email.text.trim());
@@ -61,6 +63,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
         .read(codeRequestProvider(_purpose).notifier)
         .send(_verifying!);
     if (!sent || !mounted) return;
+    Feel.play(FeelEvent.success);
     _code.clear();
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -74,7 +77,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
 
   Future<void> _reset() async {
     if (ref.read(authControllerProvider).isSubmitting ||
-        !_formKey.currentState!.validate()) {
+        !_formKey.validateWithFace()) {
       return;
     }
     final messenger = ScaffoldMessenger.of(context);
@@ -82,6 +85,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
         .read(authControllerProvider.notifier)
         .resetPassword(_verifying!, _code.text, _password.text);
     if (!changed || !mounted) return;
+    Feel.play(FeelEvent.success);
     context.goNamed(AppRouteNames.login);
     messenger
       ..hideCurrentSnackBar()
@@ -116,7 +120,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
         verifying == null ? _leave() : _editEmail();
       },
       child: verifying == null
-          ? AuthPage(
+          ? FaceFormPage(
               key: const ValueKey('forgot-step-1'),
               appBarTitle: 'Quên mật khẩu',
               title: 'Lấy lại mật khẩu',
@@ -131,14 +135,14 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                   onSubmitted: _sendCode,
                 ),
                 AuthErrorText(request.failureMessage),
-                const SizedBox(height: 24),
+                const SizedBox(height: 18),
                 SubmitButton(
                   key: const Key('forgot-submit'),
                   label: 'Gửi mã',
                   isBusy: request.isSending,
                   onPressed: _sendCode,
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 TextButton(
                   key: const Key('have-code'),
                   onPressed: request.isSending ? null : _enterCode,
@@ -153,7 +157,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                 ),
               ],
             )
-          : AuthPage(
+          : FaceFormPage(
               key: const ValueKey('forgot-step-2'),
               appBarTitle: 'Quên mật khẩu',
               title: 'Đặt mật khẩu mới',
@@ -163,7 +167,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
               formKey: _formKey,
               children: [
                 CodeField(key: const Key('forgot-code'), controller: _code),
-                const SizedBox(height: 16),
+                const SizedBox(height: 10),
                 NewPasswordField(
                   key: const Key('forgot-password'),
                   controller: _password,
@@ -171,14 +175,14 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                   onSubmitted: _reset,
                 ),
                 AuthErrorText(auth.failureMessage ?? request.failureMessage),
-                const SizedBox(height: 24),
+                const SizedBox(height: 18),
                 SubmitButton(
                   key: const Key('forgot-reset'),
                   label: 'Đổi mật khẩu',
                   isBusy: auth.isSubmitting,
                   onPressed: _reset,
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 ResendCodeButton(
                   purpose: _purpose,
                   enabled: !auth.isSubmitting,

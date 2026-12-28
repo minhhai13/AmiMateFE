@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/ami_controls.dart';
+import '../../../../core/widgets/robot_face.dart';
 import '../../../auth/application/auth_controller.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
@@ -12,6 +13,14 @@ class SplashScreen extends ConsumerStatefulWidget {
 }
 
 class _SplashScreenState extends ConsumerState<SplashScreen> {
+  final _face = RobotFaceController(mood: FaceMood.scan);
+
+  @override
+  void dispose() {
+    _face.dispose();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -25,27 +34,21 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authControllerProvider);
+    final failed = authState.status == AuthSessionStatus.error;
+    _face.mood = failed ? FaceMood.error : FaceMood.scan;
 
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
+    return AmiPage(
+      body: Center(
+        child: SingleChildScrollView(
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  width: 104,
-                  height: 104,
-                  decoration: BoxDecoration(
-                    color: AppTheme.primary,
-                    borderRadius: BorderRadius.circular(32),
-                  ),
-                  child: const Icon(
-                    Icons.smart_toy_rounded,
-                    color: Colors.white,
-                    size: 58,
-                  ),
+                SizedBox(
+                  width: 240,
+                  height: 140,
+                  child: RobotFace(controller: _face),
                 ),
                 const SizedBox(height: 24),
                 Text(
@@ -54,8 +57,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
                 ),
                 const SizedBox(height: 24),
                 if (authState.status == AuthSessionStatus.checking)
-                  const CircularProgressIndicator()
-                else if (authState.status == AuthSessionStatus.error) ...[
+                  const DotsLoader()
+                else if (failed) ...[
                   Text(
                     authState.failureMessage ??
                         'Không thể kiểm tra phiên đăng nhập.',

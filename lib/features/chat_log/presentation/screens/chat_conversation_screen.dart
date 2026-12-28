@@ -4,12 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/widgets/ami_controls.dart';
+import '../../../../core/widgets/robot_face.dart';
 import '../../application/chat_conversation_controller.dart';
 import '../../data/models/chat_message.dart';
 import '../widgets/chat_error_view.dart';
 
 /// Chat đã kết thúc nên không có thao tác làm mới; cuộn lên để xem tin cũ hơn.
-class ChatConversationScreen extends StatelessWidget {
+class ChatConversationScreen extends StatefulWidget {
   const ChatConversationScreen({
     required this.deviceId,
     required this.chatId,
@@ -24,17 +26,38 @@ class ChatConversationScreen extends StatelessWidget {
   final String? title;
 
   @override
+  State<ChatConversationScreen> createState() => _ChatConversationScreenState();
+}
+
+class _ChatConversationScreenState extends State<ChatConversationScreen> {
+  final _face = RobotFaceController();
+
+  @override
+  void dispose() {
+    _face.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final id = chatId;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          title ?? (id == null ? 'Đoạn chat' : 'Cuộc trò chuyện $id'),
+    final id = widget.chatId;
+    return RobotFaceScope(
+      controller: _face,
+      child: AmiPage(
+        title:
+            widget.title ?? (id == null ? 'Đoạn chat' : 'Cuộc trò chuyện $id'),
+        scrollsUnderBottom: true,
+        leadingFace: SizedBox(
+          width: 70,
+          height: 40,
+          child: RobotFace(controller: _face),
         ),
+        body: id == null
+            ? const Center(child: Text('Không tìm thấy đoạn chat này.'))
+            : _Conversation(
+                conversation: (deviceId: widget.deviceId, chatId: id),
+              ),
       ),
-      body: id == null
-          ? const Center(child: Text('Không tìm thấy đoạn chat này.'))
-          : _Conversation(conversation: (deviceId: deviceId, chatId: id)),
     );
   }
 }
@@ -54,10 +77,20 @@ class _ConversationState extends ConsumerState<_Conversation> {
   late final _provider = chatConversationProvider(widget.conversation);
   final _scrollController = ScrollController();
 
+  /// Chỉ các tin có mặt lúc mở mới nảy ra; tin cuộn tới sau thì hiện luôn.
+  bool _isEntering = true;
+
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
+  }
+
+  /// Robot mấp máy miệng một chút lúc nội dung vừa hiện.
+  void _finishEntering() {
+    if (!mounted || !_isEntering) return;
+    _isEntering = false;
+    RobotFaceScope.maybeOf(context)?.talk(const Duration(milliseconds: 1100));
   }
 
   @override
@@ -111,16 +144,42 @@ class _ConversationState extends ConsumerState<_Conversation> {
     if (messages.isEmpty && !data.hasMore) {
       return const Center(child: Text('Đoạn chat này không có nội dung.'));
     }
+    if (_isEntering && messages.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _finishEntering());
+    }
     final hasFooter = data.isLoadingOlder || data.loadOlderError != null;
     return ListView.builder(
       key: const Key('chat-conversation-messages'),
       controller: _scrollController,
       reverse: true,
-      padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        8,
+        16,
+        16 + MediaQuery.paddingOf(context).bottom,
+      ),
       itemCount: messages.length + (hasFooter ? 1 : 0),
       itemBuilder: (context, index) {
         if (index < messages.length) {
-          return _MessageBubble(message: messages[index]);
+          final message = messages[index];
+          final older = index + 1 < messages.length
+              ? messages[index + 1]
+              : null;
+          // Còn tin cũ hơn chưa tải thì chưa biết đây có phải tin đầu ngày không.
+          final startsDay = older == null
+              ? !data.hasMore
+              : !_isSameDay(older.createdAt, message.createdAt);
+          return Column(
+            key: ValueKey(message.messageId),
+            children: [
+              if (startsDay) _DayLabel(message.createdAt),
+              _MessageBubble(
+                message: message,
+                order: index,
+                isEntering: _isEntering,
+              ),
+            ],
+          );
         }
         if (data.isLoadingOlder) {
           return const Padding(
@@ -141,15 +200,89 @@ class _ConversationState extends ConsumerState<_Conversation> {
   }
 }
 
-class _MessageBubble extends StatelessWidget {
-  const _MessageBubble({required this.message});
+bool _isSameDay(DateTime a, DateTime b) =>
+    DateUtils.isSameDay(a.toLocal(), b.toLocal());
 
-  final ChatMessage message;
+class _DayLabel extends StatelessWidget {
+  const _DayLabel(this.day);
+
+  final DateTime day;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final local = day.toLocal();
+    String two(int n) => n.toString().padLeft(2, '0');
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Text(
+        '${two(local.day)}/${two(local.month)}/${local.year}',
+        style: Theme.of(context).textTheme.labelSmall,
+      ),
+    );
+  }
+}
+
+class _MessageBubble extends StatefulWidget {
+  const _MessageBubble({
+    required this.message,
+    required this.order,
+    required this.isEntering,
+  });
+
+  final ChatMessage message;
+
+  /// 0 là tin mới nhất, nằm dưới cùng.
+  final int order;
+  final bool isEntering;
+
+  @override
+  State<_MessageBubble> createState() => _MessageBubbleState();
+}
+
+class _MessageBubbleState extends State<_MessageBubble>
+    with SingleTickerProviderStateMixin {
+  late final _pop = AnimationController(
+    vsync: this,
+    duration: Duration(milliseconds: 320 + 60 * widget.order.clamp(0, 8)),
+    value: widget.isEntering ? 0 : 1,
+  );
+  late final _scale = CurvedAnimation(
+    parent: _pop,
+    curve: Interval(
+      1 - 320 / _pop.duration!.inMilliseconds,
+      1,
+      curve: Curves.easeOutCubic,
+    ),
+  );
+  bool _hasStarted = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_hasStarted) return;
+    _hasStarted = true;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pop.value = 1;
+    } else if (widget.isEntering) {
+      _pop.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _scale.dispose();
+    _pop.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final message = widget.message;
     final foreground = message.isUser ? colors.onPrimary : colors.onSurface;
+    const round = Radius.circular(22);
+    const corner = Radius.circular(6);
 
     final bubble = Align(
       alignment: message.isUser ? Alignment.centerRight : Alignment.centerLeft,
@@ -157,27 +290,48 @@ class _MessageBubble extends StatelessWidget {
         constraints: BoxConstraints(
           maxWidth: MediaQuery.sizeOf(context).width * 0.78,
         ),
-        child: Container(
-          key: Key('message-${message.messageId}'),
-          margin: const EdgeInsets.symmetric(vertical: 4),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: message.isUser
-                ? colors.primary
-                : colors.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(18),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(message.content, style: TextStyle(color: foreground)),
-              const SizedBox(height: 4),
-              Text(
-                _formatTime(message.createdAt),
-                style: Theme.of(context).textTheme.labelSmall
-                    ?.copyWith(color: foreground.withAlpha(190)),
+        child: FadeTransition(
+          opacity: _scale,
+          child: ScaleTransition(
+            scale: Tween(begin: 0.86, end: 1.0).animate(_scale),
+            alignment: message.isUser
+                ? Alignment.bottomRight
+                : Alignment.bottomLeft,
+            child: Container(
+              key: Key('message-${message.messageId}'),
+              margin: const EdgeInsets.symmetric(vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
+              decoration: BoxDecoration(
+                color: message.isUser ? colors.primary : colors.surface,
+                border: message.isUser
+                    ? null
+                    : Border.all(color: colors.outlineVariant),
+                borderRadius: BorderRadius.only(
+                  topLeft: round,
+                  topRight: round,
+                  bottomLeft: message.isUser ? round : corner,
+                  bottomRight: message.isUser ? corner : round,
+                ),
               ),
-            ],
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    message.content,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: foreground,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    _formatTime(message.createdAt),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: foreground.withAlpha(190),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),

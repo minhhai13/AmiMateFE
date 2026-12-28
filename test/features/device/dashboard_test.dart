@@ -95,7 +95,7 @@ void main() {
 
     await tester.tap(find.text('Thêm thiết bị đầu tiên'));
     await tester.pumpAndSettle();
-    expect(find.text('Kết nối robot AmiMate'), findsOneWidget);
+    expect(find.byKey(const Key('claim-device-id')), findsOneWidget);
 
     dio.close(force: true);
   });

@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:amimate/core/storage/token_storage.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 class MemoryTokenStorage implements TokenStorage {
   MemoryTokenStorage({this.token});
@@ -58,4 +59,11 @@ class RecordingAuthAdapter implements HttpClientAdapter {
 Dio createTestDio(RecordingAuthAdapter adapter) {
   return Dio(BaseOptions(baseUrl: 'http://localhost:8080/api/v1/'))
     ..httpClientAdapter = adapter;
+}
+
+/// Cuộn tới rồi mới chạm, như người dùng thật khi màn hình thấp.
+Future<void> tapVisible(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+  await tester.tap(finder);
 }

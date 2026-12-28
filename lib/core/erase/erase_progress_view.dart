@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/ami_sheet.dart';
 import 'erase_controller.dart';
 
 /// Tiến độ trong hộp thoại; không hiện gì khi việc xóa xong ngay trong một lượt.
@@ -72,9 +73,7 @@ class EraseSubmitButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return TextButton(
       onPressed: state.isSubmitting ? null : onPressed,
-      style: TextButton.styleFrom(
-        foregroundColor: Theme.of(context).colorScheme.error,
-      ),
+      style: sheetButtonStyle(context, isDanger: true),
       child: state.isSubmitting
           ? const SizedBox.square(
               dimension: 18,

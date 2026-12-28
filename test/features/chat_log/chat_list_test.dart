@@ -201,6 +201,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
     await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1)); // khuôn mặt thu nhỏ xong
     final watched = tester
         .widgetList(tile)
         .map((w) => w.key!)

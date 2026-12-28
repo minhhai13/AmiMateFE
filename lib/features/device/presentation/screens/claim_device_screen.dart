@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/widgets/ami_controls.dart';
+import '../../../../core/widgets/face_form_page.dart';
+import '../../../../core/widgets/robot_face.dart';
+import '../../../../core/widgets/six_digit_field.dart';
 import '../../application/claim_device_controller.dart';
 import '../../data/models/claim_device_request.dart';
 
@@ -17,8 +21,12 @@ class _ClaimDeviceScreenState extends ConsumerState<ClaimDeviceScreen> {
   final _deviceIdController = TextEditingController();
   final _pinCodeController = TextEditingController();
 
+  /// Robot ngủ cho đến khi được liên kết.
+  final _face = RobotFaceController(mood: FaceMood.sleep);
+
   @override
   void dispose() {
+    _face.dispose();
     _deviceIdController.dispose();
     _pinCodeController.dispose();
     super.dispose();
@@ -29,16 +37,13 @@ class _ClaimDeviceScreenState extends ConsumerState<ClaimDeviceScreen> {
     final claimState = ref.watch(claimDeviceControllerProvider);
 
     ref.listen(claimDeviceControllerProvider, (previous, next) {
+      _face.isBusy = next.isSubmitting;
       if (previous?.failureMessage != next.failureMessage &&
           next.failureMessage != null) {
+        _face.fail();
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: Text(next.failureMessage!),
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
+          ..showSnackBar(SnackBar(content: Text(next.failureMessage!)));
       }
       if (previous?.isSubmitting == true &&
           !next.isSubmitting &&
@@ -47,123 +52,77 @@ class _ClaimDeviceScreenState extends ConsumerState<ClaimDeviceScreen> {
       }
     });
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Thêm thiết bị')),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Container(
-                      width: 76,
-                      height: 76,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.primaryContainer,
-                        borderRadius: BorderRadius.circular(24),
-                      ),
-                      child: Icon(
-                        Icons.add_link_rounded,
-                        size: 38,
-                        color: Theme.of(context).colorScheme.primary,
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    Text(
-                      'Kết nối robot AmiMate',
-                      style: Theme.of(context).textTheme.headlineMedium,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Nhập ID robot và mã PIN in trên hộp của robot.',
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                    const SizedBox(height: 26),
-                    TextFormField(
-                      key: const Key('claim-device-id'),
-                      controller: _deviceIdController,
-                      keyboardType: TextInputType.number,
-                      textInputAction: TextInputAction.next,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      decoration: const InputDecoration(
-                        labelText: 'ID robot',
-                        hintText: 'Ví dụ: 2496934',
-                        prefixIcon: Icon(Icons.devices_other_outlined),
-                      ),
-                      validator: (value) {
-                        final id = value?.trim() ?? '';
-                        if (id.isEmpty) return 'Vui lòng nhập ID robot.';
-                        if (!RegExp(r'^\d+$').hasMatch(id)) {
-                          return 'ID robot chỉ gồm chữ số.';
-                        }
-                        if (id.length > 18) {
-                          return 'ID robot gồm tối đa 18 chữ số.';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      key: const Key('claim-pin-code'),
-                      controller: _pinCodeController,
-                      keyboardType: TextInputType.number,
-                      textInputAction: TextInputAction.done,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(6),
-                      ],
-                      decoration: const InputDecoration(
-                        labelText: 'Mã PIN',
-                        hintText: 'Nhập 6 chữ số',
-                        prefixIcon: Icon(Icons.pin_outlined),
-                      ),
-                      validator: (value) {
-                        final pinCode = value ?? '';
-                        if (pinCode.isEmpty) return 'Vui lòng nhập mã PIN.';
-                        if (!RegExp(r'^\d{6}$').hasMatch(pinCode)) {
-                          return 'Mã PIN phải gồm đúng 6 chữ số.';
-                        }
-                        return null;
-                      },
-                      onFieldSubmitted: claimState.isSubmitting
-                          ? null
-                          : (_) => _submit(),
-                    ),
-                    const SizedBox(height: 24),
-                    FilledButton(
-                      key: const Key('claim-submit'),
-                      onPressed: claimState.isSubmitting ? null : _submit,
-                      child: claimState.isSubmitting
-                          ? const SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Text('Liên kết thiết bị'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+    return FaceFormPage(
+      appBarTitle: 'Thêm thiết bị',
+      title: 'Đánh thức\nrobot của bạn',
+      subtitle: 'Nhập ID robot và mã PIN in trên hộp của robot.',
+      formKey: _formKey,
+      face: _face,
+      children: [
+        TextFormField(
+          key: const Key('claim-device-id'),
+          controller: _deviceIdController,
+          keyboardType: TextInputType.number,
+          textInputAction: TextInputAction.next,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          autocorrect: false,
+          enableSuggestions: false,
+          decoration: const InputDecoration(
+            labelText: 'ID robot',
+            hintText: 'Ví dụ: 2496934',
+            prefixIcon: Icon(Icons.smart_toy_outlined),
           ),
+          validator: (value) {
+            final id = value?.trim() ?? '';
+            if (id.isEmpty) return 'Vui lòng nhập ID robot.';
+            if (!RegExp(r'^\d+$').hasMatch(id)) {
+              return 'ID robot chỉ gồm chữ số.';
+            }
+            if (id.length > 18) {
+              return 'ID robot gồm tối đa 18 chữ số.';
+            }
+            return null;
+          },
         ),
-      ),
+
+        const SizedBox(height: 12),
+        SixDigitField(
+          key: const Key('claim-pin-code'),
+          controller: _pinCodeController,
+          label: 'Mã PIN',
+          textInputAction: TextInputAction.done,
+          onChanged: _onPinChanged,
+          validator: (value) {
+            final pinCode = value ?? '';
+            if (pinCode.isEmpty) return 'Vui lòng nhập mã PIN.';
+            if (!RegExp(r'^\d{6}$').hasMatch(pinCode)) {
+              return 'Mã PIN phải gồm đúng 6 chữ số.';
+            }
+            return null;
+          },
+
+          onSubmitted: claimState.isSubmitting ? null : _submit,
+        ),
+        const SizedBox(height: 18),
+        PrimaryButton(
+          key: const Key('claim-submit'),
+          label: 'Liên kết thiết bị',
+          icon: Icons.add_link_rounded,
+          isBusy: claimState.isSubmitting,
+          onPressed: _submit,
+        ),
+      ],
     );
   }
 
+  /// Mỗi số làm màn hình robot gợn sóng; đủ sáu số thì robot hé mắt.
+  void _onPinChanged(String pin) {
+    _face.mood = pin.length == 6 ? FaceMood.peek : FaceMood.sleep;
+    if (pin.isNotEmpty) _face.ripple();
+  }
+
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (!_formKey.validateWithFace()) return;
 
     await ref
         .read(claimDeviceControllerProvider.notifier)
