@@ -65,11 +65,15 @@ void main() {
     expect(api.calls.any((c) => c.startsWith('DELETE')), isFalse);
 
     await tester.tap(find.byKey(const Key('delete-chat-confirm')));
+    // Thông báo tự ẩn sau 4 giây, nên phải xem trước khi chờ mọi chuyển động dừng.
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('Đã xóa cuộc trò chuyện'), findsOneWidget);
     await tester.pumpAndSettle();
     expect(api.calls.last, 'DELETE devices/24/chats/2');
     expect(tile(2), findsNothing);
     expect(tile(1), findsOneWidget);
-    expect(find.text('Đã xóa cuộc trò chuyện'), findsOneWidget);
   });
 
   testWidgets('the three dots offer the same delete option', (tester) async {
