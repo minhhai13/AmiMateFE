@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/feel/feel.dart';
 import '../../../../core/widgets/ami_controls.dart';
 import '../../../../core/widgets/robot_face.dart';
 import '../../application/chat_conversation_controller.dart';
 import '../../data/models/chat_message.dart';
 import '../widgets/chat_error_view.dart';
+import '../widgets/report_message_sheet.dart';
 
 /// Chat đã kết thúc nên không có thao tác làm mới; cuộn lên để xem tin cũ hơn.
 class ChatConversationScreen extends StatefulWidget {
@@ -116,6 +118,19 @@ class _ConversationState extends ConsumerState<_Conversation> {
     }
   }
 
+  Future<void> _report(ChatMessage message) async {
+    final sent = await showReportMessageSheet(
+      context,
+      conversation: widget.conversation,
+      messageId: message.messageId,
+    );
+    if (!sent || !mounted) return;
+    Feel.play(FeelEvent.success);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Đã gửi báo cáo. Cảm ơn bạn.')),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final conversation = ref.watch(_provider);
@@ -177,6 +192,7 @@ class _ConversationState extends ConsumerState<_Conversation> {
                 message: message,
                 order: index,
                 isEntering: _isEntering,
+                onReport: message.isUser ? null : () => _report(message),
               ),
             ],
           );
@@ -227,6 +243,7 @@ class _MessageBubble extends StatefulWidget {
     required this.message,
     required this.order,
     required this.isEntering,
+    required this.onReport,
   });
 
   final ChatMessage message;
@@ -234,6 +251,9 @@ class _MessageBubble extends StatefulWidget {
   /// 0 là tin mới nhất, nằm dưới cùng.
   final int order;
   final bool isEntering;
+
+  /// null với tin của người dùng: chỉ báo cáo được lời của robot.
+  final VoidCallback? onReport;
 
   @override
   State<_MessageBubble> createState() => _MessageBubbleState();
@@ -284,61 +304,81 @@ class _MessageBubbleState extends State<_MessageBubble>
     const round = Radius.circular(22);
     const corner = Radius.circular(6);
 
-    final bubble = Align(
-      alignment: message.isUser ? Alignment.centerRight : Alignment.centerLeft,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width * 0.78,
-        ),
-        child: FadeTransition(
-          opacity: _scale,
-          child: ScaleTransition(
-            scale: Tween(begin: 0.86, end: 1.0).animate(_scale),
-            alignment: message.isUser
-                ? Alignment.bottomRight
-                : Alignment.bottomLeft,
-            child: Container(
-              key: Key('message-${message.messageId}'),
-              margin: const EdgeInsets.symmetric(vertical: 4),
-              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
-              decoration: BoxDecoration(
-                color: message.isUser ? colors.primary : colors.surface,
-                border: message.isUser
-                    ? null
-                    : Border.all(color: colors.outlineVariant),
-                borderRadius: BorderRadius.only(
-                  topLeft: round,
-                  topRight: round,
-                  bottomLeft: message.isUser ? round : corner,
-                  bottomRight: message.isUser ? corner : round,
+    final bubble = ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: MediaQuery.sizeOf(context).width * 0.78,
+      ),
+      child: FadeTransition(
+        opacity: _scale,
+        child: ScaleTransition(
+          scale: Tween(begin: 0.86, end: 1.0).animate(_scale),
+          alignment: message.isUser
+              ? Alignment.bottomRight
+              : Alignment.bottomLeft,
+          child: Container(
+            key: Key('message-${message.messageId}'),
+            margin: const EdgeInsets.symmetric(vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
+            decoration: BoxDecoration(
+              color: message.isUser ? colors.primary : colors.surface,
+              border: message.isUser
+                  ? null
+                  : Border.all(color: colors.outlineVariant),
+              borderRadius: BorderRadius.only(
+                topLeft: round,
+                topRight: round,
+                bottomLeft: message.isUser ? round : corner,
+                bottomRight: message.isUser ? corner : round,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  message.content,
+                  style: theme.textTheme.bodyLarge?.copyWith(color: foreground),
                 ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    message.content,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: foreground,
-                    ),
+                const SizedBox(height: 3),
+                Text(
+                  _formatTime(message.createdAt),
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: foreground.withAlpha(190),
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    _formatTime(message.createdAt),
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: foreground.withAlpha(190),
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
       ),
     );
     // Trên màn hình phân biệt bằng màu và vị trí; trình đọc màn hình cần được nghe tên.
-    return MergeSemantics(
+    final named = MergeSemantics(
       child: Semantics(label: message.isUser ? 'Bạn' : 'Robot', child: bubble),
+    );
+    final onReport = widget.onReport;
+    if (onReport == null) {
+      return Align(alignment: Alignment.centerRight, child: named);
+    }
+    return Row(
+      children: [
+        Flexible(
+          child: GestureDetector(
+            onLongPress: () {
+              Feel.play(FeelEvent.hold);
+              onReport();
+            },
+            child: named,
+          ),
+        ),
+        IconButton(
+          key: Key('message-menu-${message.messageId}'),
+          tooltip: 'Báo cáo tin nhắn',
+          onPressed: onReport,
+          color: colors.onSurfaceVariant,
+          iconSize: 20,
+          icon: const Icon(Icons.more_horiz_rounded),
+        ),
+      ],
     );
   }
 

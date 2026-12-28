@@ -4,6 +4,7 @@ import '../../../../core/network/api_failure.dart';
 import '../models/chat_message.dart';
 import '../models/chat_summary.dart';
 import '../models/cursor_page.dart';
+import '../models/report_reason.dart';
 import '../models/sync_result.dart';
 
 /// Mọi hàm chỉ ném [ApiFailure].
@@ -45,6 +46,19 @@ class ChatRepository {
   /// Xóa vĩnh viễn, cả trên Xiaozhi.
   Future<void> deleteChat(String deviceId, int chatId) => _call(
     () => _dio.delete<Object?>('devices/$deviceId/chats/$chatId'),
+    (_) {},
+  );
+
+  Future<void> reportMessage(
+    String deviceId,
+    int chatId,
+    int messageId,
+    ReportReason reason,
+  ) => _call(
+    () => _dio.post<Object?>(
+      'devices/$deviceId/chats/$chatId/messages/$messageId/report',
+      data: {'reason': reason.code},
+    ),
     (_) {},
   );
 
