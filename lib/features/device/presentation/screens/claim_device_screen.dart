@@ -55,7 +55,7 @@ class _ClaimDeviceScreenState extends ConsumerState<ClaimDeviceScreen> {
     return FaceFormPage(
       appBarTitle: 'Thêm thiết bị',
       title: 'Đánh thức\nrobot của bạn',
-      subtitle: 'Nhập ID robot và mã PIN in trên hộp của robot.',
+      subtitle: 'Nhập ID và mã PIN của robot.',
       formKey: _formKey,
       face: _face,
       children: [
