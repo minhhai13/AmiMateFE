@@ -33,3 +33,20 @@ flutter analyze
 ```bash
 flutter test
 ```
+
+## Bản Android cho Google Play
+
+Lần đầu, tạo khóa ký. Lệnh hỏi mật khẩu rồi tạo `~/.ssh/amimate-upload.jks` và `android/key.properties`. Cả hai không
+đưa lên Git, cần cất bản sao ở nơi an toàn:
+
+```bash
+bash tool/make_upload_key.sh
+```
+
+Mỗi lần đưa bản mới lên, tăng số sau dấu `+` của `version` trong `pubspec.yaml`, rồi:
+
+```bash
+flutter build appbundle --release
+```
+
+File nằm ở `build/app/outputs/bundle/release/app-release.aab`.
