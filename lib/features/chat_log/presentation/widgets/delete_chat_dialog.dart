@@ -63,7 +63,7 @@ class _DeleteChatDialogState extends ConsumerState<_DeleteChatDialog> {
         content: [
           Text(
             '“${widget.chat.displayTitle}” sẽ bị xóa vĩnh viễn, không thể '
-            'khôi phục.\n\nRobot có thể vẫn nhớ một số điều đã nói.',
+            'khôi phục.',
           ),
           if (_failure != null) ...[
             const SizedBox(height: 16),

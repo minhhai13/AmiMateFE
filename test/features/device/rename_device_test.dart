@@ -34,7 +34,7 @@ void main() {
     api = FakeApi((r) {
       if (r.method == 'PATCH') return onRename(r);
       if (r.path == 'devices') return ok([_device('Mimi')]);
-      return ok(r.method == 'POST' ? syncJson('COOLDOWN') : pageJson([]));
+      return ok(pageJson([]));
     });
     await tester.pumpWidget(
       ProviderScope(

@@ -5,7 +5,6 @@ import '../../../core/network/dio_provider.dart';
 import '../../auth/application/auth_controller.dart';
 import '../data/models/chat_summary.dart';
 import '../data/models/cursor_page.dart';
-import '../data/models/sync_result.dart';
 import '../data/repositories/chat_repository.dart';
 import 'chat_conversation_controller.dart';
 import 'merge_chats.dart';
@@ -58,7 +57,7 @@ class ChatListController extends AsyncNotifier<ChatListState> {
   ChatListController(this.deviceId);
 
   final String deviceId;
-  Ref? _syncing;
+  Ref? _refreshing;
 
   /// Trả lời đến muộn, được máy chủ gửi trước khi xóa, không được đưa các chat này trở lại.
   final _deletedIds = <int>{};
@@ -71,25 +70,19 @@ class ChatListController extends AsyncNotifier<ChatListState> {
     return ChatListState(items: page.items, hasMore: page.hasMore);
   }
 
-  /// Nhờ máy chủ lấy chat mới. Trả về null nếu đang có một lần đồng bộ khác, hoặc danh sách
-  /// này đã bị xóa. Lỗi: giữ nguyên dữ liệu và ném [ApiFailure] cho màn hình.
+  /// Đọc lại trang đầu. Trả về true nếu có gì khác; null nếu đang có một lần đọc lại khác, hoặc danh
+  /// sách này đã bị xóa. Lỗi: giữ nguyên dữ liệu và ném [ApiFailure] cho màn hình.
   ///
   /// [beforeShow] cho màn hình hoãn việc chèn chat mới, ví dụ đến khi danh sách hết trôi.
-  Future<SyncResult?> sync({
-    required bool auto,
-    Future<void> Function()? beforeShow,
-  }) async {
+  Future<bool?> refresh({Future<void> Function()? beforeShow}) async {
     final ref = this.ref;
-    if (identical(_syncing, ref)) return null;
-    _syncing = ref;
+    if (identical(_refreshing, ref)) return null;
+    _refreshing = ref;
     try {
-      final result = await ref
-          .read(chatRepositoryProvider)
-          .sync(deviceId, auto: auto);
+      final page = await ref.read(chatRepositoryProvider).getChats(deviceId);
       await beforeShow?.call();
       if (!ref.mounted) return null;
-      _showFirstPage(ref, result.chats);
-      return result;
+      return _showFirstPage(ref, page);
     } on ApiFailure catch (failure) {
       if (!ref.mounted) return null;
       if (failure.statusCode != 404) rethrow;
@@ -98,7 +91,7 @@ class ChatListController extends AsyncNotifier<ChatListState> {
       ref.invalidateSelf();
       return null;
     } finally {
-      if (identical(_syncing, ref)) _syncing = null;
+      if (identical(_refreshing, ref)) _refreshing = null;
     }
   }
 
@@ -131,7 +124,6 @@ class ChatListController extends AsyncNotifier<ChatListState> {
     // Danh sách có thể vừa được thay trong lúc chờ; ghép trang này vào sẽ làm khuyết ở giữa.
     final latest = state.requireValue;
     final fits = latest.items.isNotEmpty && latest.items.last.chatId == before;
-    if (page != null) _forgetStaleConversations(ref, page.items);
     state = AsyncData(
       ChatListState(
         items: page != null && fits
@@ -141,30 +133,6 @@ class ChatListController extends AsyncNotifier<ChatListState> {
         loadMoreError: error,
       ),
     );
-  }
-
-  /// Đọc lại một chat từ máy chủ, ví dụ sau khi mở chat "Chưa tải". Lỗi thì bỏ qua.
-  Future<void> reloadChat(int chatId) async {
-    final ref = this.ref;
-    try {
-      final page = await ref
-          .read(chatRepositoryProvider)
-          .getChats(deviceId, before: chatId + 1);
-      final current = ref.mounted ? state.value : null;
-      if (current == null) return;
-      _forgetStaleConversations(ref, page.items);
-      final fresh = {for (final chat in page.items) chat.chatId: chat};
-      state = AsyncData(
-        ChatListState(
-          items: [for (final chat in current.items) fresh[chat.chatId] ?? chat],
-          hasMore: current.hasMore,
-          isLoadingMore: current.isLoadingMore,
-          loadMoreError: current.loadMoreError,
-        ),
-      );
-    } on ApiFailure {
-      // Danh sách cũ vẫn dùng được; lần đồng bộ sau sẽ cập nhật.
-    }
   }
 
   /// Xóa vĩnh viễn một chat. Lỗi: giữ nguyên danh sách và ném [ApiFailure].
@@ -202,38 +170,33 @@ class ChatListController extends AsyncNotifier<ChatListState> {
       if (!_deletedIds.contains(chat.chatId)) chat,
   ];
 
-  void _showFirstPage(Ref ref, CursorPage<ChatSummary> page) {
-    _forgetStaleConversations(ref, page.items);
+  bool _showFirstPage(Ref ref, CursorPage<ChatSummary> page) {
     final current = state.value;
     final merged = mergeFirstPage(
       current?.items ?? const [],
       current?.hasMore ?? false,
       page,
     );
+    final items = _withoutDeleted(merged.items);
+    final hasChanged = !_looksTheSame(current?.items ?? const [], items);
     state = AsyncData(
       ChatListState(
-        items: _withoutDeleted(merged.items),
+        items: items,
         hasMore: merged.hasMore,
         isLoadingMore: current?.isLoadingMore ?? false,
         loadMoreError: current?.loadMoreError,
       ),
     );
     keepChatsInMemory(ref);
+    return hasChanged;
   }
 
-  /// Số tin của một chat bình thường không đổi. Nếu khác với nội dung đang giữ trong RAM thì nội
-  /// dung đó đã cũ, lần xem tới phải tải lại.
-  void _forgetStaleConversations(Ref ref, List<ChatSummary> fresh) {
-    for (final chat in fresh) {
-      final conversation = chatConversationProvider((
-        deviceId: deviceId,
-        chatId: chat.chatId,
-      ));
-      if (chat.messageCount == null || !ref.exists(conversation)) continue;
-      final cached = ref.read(conversation).value;
-      if (cached != null && !cached.matches(chat.messageCount!)) {
-        ref.invalidate(conversation);
-      }
-    }
-  }
+  static bool _looksTheSame(List<ChatSummary> a, List<ChatSummary> b) =>
+      a.length == b.length &&
+      a.indexed.every(
+        (e) =>
+            e.$2.chatId == b[e.$1].chatId &&
+            e.$2.title == b[e.$1].title &&
+            e.$2.messageCount == b[e.$1].messageCount,
+      );
 }

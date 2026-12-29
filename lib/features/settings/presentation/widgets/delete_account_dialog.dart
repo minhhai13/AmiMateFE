@@ -56,8 +56,8 @@ class _DeleteAccountDialogState extends ConsumerState<_DeleteAccountDialog> {
         title: 'Xóa tài khoản?',
         content: [
           const Text(
-            'Tài khoản, mọi cuộc trò chuyện và trí nhớ của các robot đang '
-            'liên kết sẽ bị xóa vĩnh viễn, không thể khôi phục.\n\n'
+            'Tài khoản và mọi cuộc trò chuyện của các robot đang liên kết '
+            'sẽ bị xóa vĩnh viễn, không thể khôi phục.\n\n'
             'Robot và mã PIN vẫn dùng lại được để liên kết với tài khoản '
             'khác.',
           ),

@@ -113,7 +113,7 @@ class _UnclaimDialogState extends ConsumerState<_UnclaimDialog> {
           const Text(
             'Tài khoản này sẽ không xem được các cuộc trò chuyện của robot '
             'nữa. Mã PIN được giữ để liên kết lại.\n\nBạn muốn làm gì với các '
-            'cuộc trò chuyện và trí nhớ của robot?',
+            'cuộc trò chuyện của robot?',
           ),
           const SizedBox(height: 8),
           RadioGroup<bool>(
@@ -134,7 +134,7 @@ class _UnclaimDialogState extends ConsumerState<_UnclaimDialog> {
                   ),
                   title: const Text('Xóa vĩnh viễn'),
                   subtitle: const Text(
-                    'Mọi cuộc trò chuyện và trí nhớ của robot sẽ bị xóa, '
+                    'Mọi cuộc trò chuyện của robot sẽ bị xóa, '
                     'không thể khôi phục.',
                   ),
                 ),

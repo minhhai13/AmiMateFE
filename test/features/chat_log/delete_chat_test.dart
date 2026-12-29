@@ -26,11 +26,7 @@ void main() {
     ];
     final page = chats.take(30).toList();
     final more = chats.length > 30;
-    return ok(
-      r.method == 'POST'
-          ? syncJson('COOLDOWN', chats: page, hasMore: more)
-          : pageJson(page, hasMore: more),
-    );
+    return ok(pageJson(page, hasMore: more));
   });
 
   setUp(() {
@@ -61,7 +57,6 @@ void main() {
     await tester.tap(find.text('Xóa cuộc trò chuyện'));
     await tester.pumpAndSettle();
     expect(find.textContaining('không thể khôi phục'), findsOneWidget);
-    expect(find.textContaining('Robot có thể vẫn nhớ'), findsOneWidget);
     expect(api.calls.any((c) => c.startsWith('DELETE')), isFalse);
 
     await tester.tap(find.byKey(const Key('delete-chat-confirm')));
@@ -190,7 +185,7 @@ void main() {
     await app.openList();
     await delete(tester, 2);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('chat-history-sync')));
+    await tester.tap(find.byKey(const Key('chat-history-refresh')));
     await tester.pumpAndSettle();
     expect(tile(2), findsNothing);
     expect(tile(3), findsOneWidget);
@@ -216,7 +211,7 @@ void main() {
     await tester.pumpAndSettle();
     // Chat mới chèn phía trên, nên danh sách đang neo vào một chat đang thấy.
     stored = [32, 31, ...stored];
-    await tester.tap(find.byKey(const Key('chat-history-sync')));
+    await tester.tap(find.byKey(const Key('chat-history-refresh')));
     await tester.pumpAndSettle();
     final visible = [
       for (var id = 32; id > 0; id--)

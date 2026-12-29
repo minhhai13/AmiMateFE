@@ -26,10 +26,6 @@ void main() {
       ),
       (
         statusCode: 200,
-        body: '{"status":"COOLDOWN","newChats":0,"pendingChats":0,"chats":{"items":[{"chatId":7,"title":null,"occurredAt":"2026-10-13T09:30:00.123Z","messageCount":2}],"hasMore":false}}',
-      ),
-      (
-        statusCode: 200,
         body: '{"items":[{"messageId":2,"role":"ASSISTANT","content":"Hôm nay trời nắng nhẹ bạn nhé.","createdAt":"2026-10-13T09:30:01Z"},{"messageId":1,"role":"USER","content":"Hôm nay thời tiết thế nào?","createdAt":"2026-10-13T09:30:00Z"}],"hasMore":false}',
       ),
     ]);
@@ -60,7 +56,7 @@ void main() {
     ); // header dùng tên robot, không phải ID
     expect(find.text('2496934'), findsNothing);
     expect(adapter.requests[1].path, 'devices/2496934/chats');
-    expect(adapter.requests[2].path, 'devices/2496934/sync');
+    expect(adapter.requests, hasLength(2));
 
     await tester.tap(find.byKey(const Key('chat-tile-7')));
     await tester.pumpAndSettle();

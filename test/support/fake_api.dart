@@ -50,7 +50,7 @@ FakeReply ok(Object? body) => (status: 200, body: body);
 FakeReply failure(int status, String detail) =>
     (status: status, body: {'status': status, 'detail': detail});
 
-Map<String, Object?> chatJson(int id, {String? title, int? messageCount = 4}) =>
+Map<String, Object?> chatJson(int id, {String? title, int messageCount = 4}) =>
     {
       'chatId': id,
       'title': title,
@@ -68,17 +68,4 @@ Map<String, Object?> messageJson(int id, {String? content, String? role}) => {
 Map<String, Object?> pageJson(List<Object?> items, {bool hasMore = false}) => {
   'items': items,
   'hasMore': hasMore,
-};
-
-Map<String, Object?> syncJson(
-  String status, {
-  List<Object?> chats = const [],
-  bool hasMore = false,
-  int newChats = 0,
-  int pendingChats = 0,
-}) => {
-  'status': status,
-  'newChats': newChats,
-  'pendingChats': pendingChats,
-  'chats': pageJson(chats, hasMore: hasMore),
 };

@@ -44,9 +44,7 @@ void main() {
       final page = [
         for (var id = 9; id > 0; id--) chatJson(id, title: 'Tiêu đề dài ' * 5),
       ];
-      return ok(
-        r.method == 'POST' ? syncJson('COOLDOWN', chats: page) : pageJson(page),
-      );
+      return ok(pageJson(page));
     });
     await tester.pumpWidget(
       ProviderScope(

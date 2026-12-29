@@ -1,6 +1,5 @@
 import 'package:amimate/core/network/dio_provider.dart';
 import 'package:amimate/features/chat_log/application/chat_conversation_controller.dart';
-import 'package:amimate/features/chat_log/application/chat_list_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'dart:async';
@@ -15,6 +14,7 @@ const messages = 'GET devices/24/chats/9/messages';
 
 void main() {
   final view = find.byKey(const Key('chat-conversation-messages'));
+  final refreshButton = find.byKey(const Key('chat-conversation-refresh'));
 
   /// [count] tin, mỗi trang 50 tin mới nhất trước, như Backend.
   FakeApi conversation(int count) => FakeApi((r) {
@@ -88,20 +88,6 @@ void main() {
     expect(api.calls, [messages, '$messages?before=71', '$messages?before=21']);
   });
 
-  testWidgets('there is no refresh indicator and no sync button', (
-    tester,
-  ) async {
-    final api = conversation(3);
-    final app = ChatTestApp(tester, api);
-    await app.start();
-    await app.openChat(9);
-    expect(find.byType(RefreshIndicator), findsNothing);
-    expect(find.byIcon(Icons.sync), findsNothing);
-    await tester.fling(view, const Offset(0, 400), 1000);
-    await tester.pumpAndSettle();
-    expect(api.calls, [messages]);
-  });
-
   testWidgets('load failure shows "Thử lại" and retry works', (tester) async {
     final api = FakeApi((_) => failure(502, 'Không thể tải dữ liệu.'));
     final app = ChatTestApp(tester, api);
@@ -140,15 +126,157 @@ void main() {
     expect(find.textContaining('Không có nội dung'), findsNothing);
   });
 
-  testWidgets('opening the same chat again makes no request', (tester) async {
+  testWidgets('opening the same chat again shows it at once and refreshes', (
+    tester,
+  ) async {
+    final api = conversation(3);
+    final app = ChatTestApp(tester, api);
+    await app.start();
+    await app.openChat(9);
+    expect(api.calls, [messages]);
+    await app.back();
+
+    final later = Completer<FakeReply>();
+    api.handler = (_) => later.future;
+    unawaited(app.router.push('/devices/24/logs/9'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Tin 3'), findsOneWidget);
+    expect(api.calls, [messages, messages]);
+    later.complete(ok(pageJson([messageJson(4), messageJson(3)])));
+    await tester.pumpAndSettle();
+    expect(find.text('Tin 4'), findsOneWidget);
+    expect(find.text('Tin 1'), findsNothing); // máy chủ báo đã hết tin cũ hơn
+  });
+
+  testWidgets('growing robot message replaces the old text', (tester) async {
+    var said = 'Vì ánh sáng xanh';
+    final api = FakeApi(
+      (_) => ok(pageJson([messageJson(2, content: said), messageJson(1)])),
+    );
+    final app = ChatTestApp(tester, api);
+    await app.start();
+    await app.openChat(9);
+    said = 'Vì ánh sáng xanh bị tán xạ nhiều hơn.';
+    await tester.tap(refreshButton);
+    await tester.pumpAndSettle();
+    expect(find.text(said), findsOneWidget);
+    expect(find.text('Vì ánh sáng xanh'), findsNothing);
+    expect(find.byKey(const Key('message-2')), findsOneWidget);
+    await tester.tap(refreshButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Vừa cập nhật'), findsOneWidget);
+    expect(api.calls, [messages, messages]);
+  });
+
+  testWidgets('silent refresh error shows nothing, by hand it does', (
+    tester,
+  ) async {
     final api = conversation(3);
     final app = ChatTestApp(tester, api);
     await app.start();
     await app.openChat(9);
     await app.back();
+    api.handler = (_) => failure(503, 'Máy chủ bận.');
     await app.openChat(9);
     expect(find.text('Tin 3'), findsOneWidget);
-    expect(api.calls, [messages]);
+    expect(find.byType(SnackBar), findsNothing);
+    await tester.tap(refreshButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Máy chủ bận.'), findsOneWidget);
+    expect(find.text('Tin 3'), findsOneWidget);
+  });
+
+  testWidgets('chat deleted elsewhere closes the screen', (tester) async {
+    var deleted = false;
+    final api = FakeApi((r) {
+      if (!r.path.endsWith('messages')) {
+        return ok(pageJson([if (!deleted) chatJson(9), chatJson(8)]));
+      }
+      return deleted
+          ? failure(404, 'Không tìm thấy')
+          : ok(pageJson([messageJson(2), messageJson(1)]));
+    });
+    final app = ChatTestApp(tester, api);
+    await app.start();
+    await app.openList();
+    await tester.tap(find.byKey(const Key('chat-tile-9')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('message-menu-2')));
+    await tester.pumpAndSettle(); // bảng báo cáo đang mở
+    deleted = true;
+    unawaited(
+      app.container
+          .read(chatConversationProvider((deviceId: '24', chatId: 9)).notifier)
+          .refresh()
+          .then((_) {}, onError: (_) {}),
+    );
+    await tester.pumpAndSettle();
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('Cuộc trò chuyện này không còn nữa'), findsOneWidget);
+    expect(find.byKey(const Key('chat-tile-8')), findsOneWidget);
+    expect(find.byKey(const Key('chat-tile-9')), findsNothing);
+    expect(view, findsNothing);
+  });
+
+  testWidgets('reading position does not jump', (tester) async {
+    var count = 60;
+    var newest = 'Tin 60';
+    final api = FakeApi((r) {
+      final top = (r.queryParameters['before'] as int? ?? count + 1) - 1;
+      return ok(
+        pageJson([
+          for (var id = top; id > top - 50 && id > 0; id--)
+            messageJson(id, content: id == 60 ? newest : 'Tin $id'),
+        ], hasMore: top > 50),
+      );
+    });
+    final app = ChatTestApp(tester, api);
+    await app.start();
+    await app.openChat(9);
+    double topOf(int id) =>
+        tester.getTopLeft(find.byKey(Key('message-$id'))).dy;
+
+    for (final offset in [120.0, 900.0]) {
+      await tester.drag(view, Offset(0, offset));
+      await tester.pumpAndSettle();
+      final watched = [
+        for (var id = 1; id <= count; id++)
+          if (find
+              .byKey(Key('message-$id'))
+              .hitTestable()
+              .evaluate()
+              .isNotEmpty)
+            id,
+      ][1];
+      final before = topOf(watched);
+      newest = '$newest rồi robot nói thêm một câu thật dài ' * 3;
+      count += 7;
+      await tester.pump(const Duration(seconds: 3));
+      await tester.tap(refreshButton);
+      await tester.pumpAndSettle();
+      expect(topOf(watched), moreOrLessEquals(before), reason: '$offset');
+    }
+
+    for (var i = 0; i < 4; i++) {
+      await tester.drag(view, const Offset(0, -9000));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Tin 74'), findsOneWidget); // vẫn xuống được tin mới nhất
+
+    count += 1; // đang ở cuối thì tin mới hiện ra luôn
+    await tester.pump(const Duration(seconds: 3));
+    await tester.tap(refreshButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Tin 75').hitTestable(), findsOneWidget);
   });
 
   testWidgets('opening again after a failed load tries again', (tester) async {
@@ -187,42 +315,6 @@ void main() {
     expect(find.text('Tin 1'), findsOneWidget);
   });
 
-  testWidgets('changed messageCount in the list makes the chat reload once', (
-    tester,
-  ) async {
-    var count = 2;
-    final api = FakeApi((r) {
-      if (r.path.endsWith('messages')) {
-        return ok(
-          pageJson([for (var id = count; id >= 1; id--) messageJson(id)]),
-        );
-      }
-      final chat = chatJson(9, messageCount: count);
-      return ok(
-        r.method == 'POST'
-            ? syncJson('COOLDOWN', chats: [chat])
-            : pageJson([chat]),
-      );
-    });
-    final app = ChatTestApp(tester, api);
-    int opened() => api.calls.where((c) => c == messages).length;
-    await app.start();
-    await app.openList();
-    await app.openChat(9);
-    await app.back();
-    expect(opened(), 1);
-
-    count = 3;
-    await tester.tap(find.byKey(const Key('chat-history-sync')));
-    await tester.pumpAndSettle();
-    await app.openChat(9);
-    expect(find.text('Tin 3'), findsOneWidget);
-    expect(opened(), 2);
-    await app.back();
-    await app.openChat(9);
-    expect(opened(), 2);
-  });
-
   testWidgets('a chat id that is not a number shows an error', (tester) async {
     final api = conversation(1);
     final app = ChatTestApp(tester, api);
@@ -231,66 +323,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Không tìm thấy đoạn chat này.'), findsOneWidget);
     expect(api.calls, isEmpty);
-  });
-
-  /// Chat 9 đã mở và giữ trong RAM; chat 8 chưa tải.
-  (FakeApi, void Function(int), void Function()) twoChats() {
-    var count = 2;
-    var down = false;
-    final api = FakeApi((r) {
-      if (r.path.endsWith('9/messages')) {
-        return down
-            ? failure(502, 'Lỗi.')
-            : ok(
-                pageJson([for (var id = count; id >= 1; id--) messageJson(id)]),
-              );
-      }
-      if (r.path.endsWith('messages')) return ok(pageJson([messageJson(1)]));
-      final chats = [
-        chatJson(9, messageCount: count),
-        chatJson(8, messageCount: null),
-      ];
-      return ok(
-        r.method == 'POST'
-            ? syncJson('COOLDOWN', chats: chats)
-            : pageJson(chats),
-      );
-    });
-    return (api, (n) => count = n, () => down = true);
-  }
-
-  testWidgets('count changed while reloading another chat is not missed', (
-    tester,
-  ) async {
-    final (api, setCount, _) = twoChats();
-    // Đọc lại từ chat 8 trở xuống không chứa chat 9, nên trả cả danh sách để giả trường hợp xấu.
-    final app = ChatTestApp(tester, api);
-    await app.start();
-    await app.openList();
-    await app.openChat(9);
-    await app.back();
-    setCount(3);
-    await tester.tap(find.byKey(const Key('chat-tile-8')));
-    await tester.pumpAndSettle();
-    await app.back();
-    await app.openChat(9);
-    expect(find.text('Tin 3'), findsOneWidget);
-  });
-
-  testWidgets('open chat stays readable when its reload fails', (tester) async {
-    final (api, setCount, goDown) = twoChats();
-    final app = ChatTestApp(tester, api);
-    await app.start();
-    await app.openList();
-    await app.openChat(9);
-    setCount(3);
-    goDown();
-    unawaited(
-      app.container.read(chatListProvider('24').notifier).sync(auto: true),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Tin 2'), findsOneWidget);
-    expect(find.text('Thử lại'), findsNothing);
   });
 
   testWidgets('a chat with only blank messages says so and loads older', (
@@ -348,5 +380,45 @@ void main() {
       container.read(provider).requireValue.items.map((m) => m.messageId),
       [62],
     );
+  });
+
+  test('more than one page of new messages leaves no gap', () async {
+    var newest = 60;
+    final api = FakeApi((r) {
+      final top = (r.queryParameters['before'] as int? ?? newest + 1) - 1;
+      return ok(
+        pageJson([
+          for (var id = top; id > top - 50 && id > 0; id--) messageJson(id),
+        ], hasMore: top > 50),
+      );
+    });
+    final container = ProviderContainer(
+      overrides: [dioProvider.overrideWithValue(api.dio)],
+    );
+    addTearDown(container.dispose);
+    final provider = chatConversationProvider((deviceId: '24', chatId: 9));
+    container.listen(provider, (_, _) {});
+    await container.read(provider.future);
+    final controller = container.read(provider.notifier);
+    List<int> ids() => [
+      for (final m in container.read(provider).requireValue.items) m.messageId,
+    ];
+    List<int> down(int from, int to) => [
+      for (var id = from; id >= to; id--) id,
+    ];
+
+    await controller.loadOlder();
+    newest = 70;
+    expect(await controller.refresh(), isTrue);
+    expect(ids(), down(70, 1)); // tin cũ đã tải vẫn còn
+    expect(await controller.refresh(), isFalse);
+
+    newest = 200;
+    await controller.refresh();
+    expect(ids(), down(200, 151));
+    for (var i = 0; i < 3; i++) {
+      await controller.loadOlder();
+    }
+    expect(ids(), down(200, 1));
   });
 }

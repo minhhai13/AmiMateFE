@@ -3,7 +3,7 @@ import 'package:amimate/features/chat_log/data/models/chat_summary.dart';
 import 'package:amimate/features/chat_log/data/models/cursor_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-ChatSummary chat(int id, {int? count = 2}) => ChatSummary(
+ChatSummary chat(int id, {int count = 2}) => ChatSummary(
   chatId: id,
   occurredAt: DateTime.utc(2026),
   messageCount: count,
@@ -19,7 +19,7 @@ void main() {
 
   test('new chats go on top and existing ones are updated', () {
     final merged = mergeFirstPage(
-      [chat(3, count: null), chat(2), chat(1)],
+      [chat(3, count: 1), chat(2), chat(1)],
       false,
       CursorPage(items: [chat(4), chat(3, count: 6), chat(2)], hasMore: true),
     );

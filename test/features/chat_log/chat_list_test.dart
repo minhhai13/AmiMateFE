@@ -16,8 +16,6 @@ import '../../support/chat_test_app.dart';
 import '../../support/fake_api.dart';
 
 const list = 'GET devices/24/chats';
-const autoSync = 'POST devices/24/sync?auto=true';
-const manualSync = 'POST devices/24/sync?auto=false';
 
 void main() {
   final tile = find.byWidgetPredicate(
@@ -26,179 +24,159 @@ void main() {
         (w.key! as ValueKey<String>).value.startsWith('chat-tile-'),
   );
   Finder chatTile(int id) => find.byKey(Key('chat-tile-$id'));
-  final syncButton = find.byKey(const Key('chat-history-sync'));
+  final refreshButton = find.byKey(const Key('chat-history-refresh'));
 
-  testWidgets('shows stored chats first, then syncs once with auto=true', (
+  /// Lần đọc đầu trả về [stored], các lần sau chờ [later].
+  FakeApi storedThen(List<Object?> stored, Completer<FakeReply> later) {
+    var isFirst = true;
+    return FakeApi((_) {
+      if (!isFirst) return later.future;
+      isFirst = false;
+      return ok(pageJson(stored));
+    });
+  }
+
+  Future<void> leaveAndReturn(WidgetTester tester) async {
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pump(const Duration(milliseconds: 10));
+  }
+
+  testWidgets('first open reads once; opening again shows it and refreshes', (
     tester,
   ) async {
-    final syncing = Completer<FakeReply>();
-    final api = FakeApi(
-      (r) => r.method == 'POST' ? syncing.future : ok(pageJson([chatJson(1)])),
-    );
+    final later = Completer<FakeReply>();
+    final api = storedThen([chatJson(1)], later);
     final app = ChatTestApp(tester, api);
     await app.start();
+    await app.openList();
+    expect(api.calls, [list]);
+
+    await app.back();
     unawaited(app.router.push('/devices/24/logs'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-
     expect(chatTile(1), findsOneWidget);
-    expect(api.calls, [list, autoSync]);
+    expect(api.calls, [list, list]);
 
-    syncing.complete(
-      ok(syncJson('UPDATED', newChats: 1, chats: [chatJson(2), chatJson(1)])),
-    );
+    later.complete(ok(pageJson([chatJson(2), chatJson(1)])));
     await tester.pumpAndSettle();
-    expect(tile, findsNWidgets(2));
     expect(
       tester.getCenter(chatTile(2)).dy,
       lessThan(tester.getCenter(chatTile(1)).dy),
     );
-    expect(find.text('Đã cập nhật'), findsOneWidget);
-    expect(api.calls, [list, autoSync]);
-  });
-
-  testWidgets('entering again shows the cached list at once and syncs again', (
-    tester,
-  ) async {
-    final api = FakeApi(
-      (r) => ok(
-        r.method == 'POST'
-            ? syncJson('COOLDOWN', chats: [chatJson(1)])
-            : pageJson([chatJson(1)]),
-      ),
-    );
-    final app = ChatTestApp(tester, api);
-    await app.start();
-    await app.openList();
-    await app.back();
-    await app.openList();
-    expect(chatTile(1), findsOneWidget);
-    expect(api.calls, [list, autoSync, autoSync]);
-  });
-
-  testWidgets(
-    'auto sync COOLDOWN shows nothing; failure keeps the list and shows a snackbar',
-    (tester) async {
-      var reply = ok(syncJson('COOLDOWN', chats: [chatJson(1)]));
-      final api = FakeApi(
-        (r) => r.method == 'POST' ? reply : ok(pageJson([chatJson(1)])),
-      );
-      final app = ChatTestApp(tester, api);
-      await app.start();
-      await app.openList();
-      expect(find.byType(SnackBar), findsNothing);
-
-      await app.back();
-      reply = failure(502, 'Không thể tải dữ liệu từ Xiaozhi.');
-      await app.openList();
-      expect(find.text('Không thể tải dữ liệu từ Xiaozhi.'), findsOneWidget);
-      expect(chatTile(1), findsOneWidget);
-    },
-  );
-
-  testWidgets('auto sync with nothing new stays quiet', (tester) async {
-    final api = FakeApi(
-      (r) => ok(r.method == 'POST' ? syncJson('NO_CHANGE') : pageJson([])),
-    );
-    final app = ChatTestApp(tester, api);
-    await app.start();
-    await app.openList();
     expect(find.byType(SnackBar), findsNothing);
   });
 
-  testWidgets('pull and button both sync with auto=false', (tester) async {
-    var reply = syncJson('NO_CHANGE', chats: [chatJson(1)]);
+  testWidgets('silent refresh error shows nothing and keeps the list', (
+    tester,
+  ) async {
+    final api = FakeApi((_) => ok(pageJson([chatJson(1)])));
+    final app = ChatTestApp(tester, api);
+    await app.start();
+    await app.openList();
+    api.handler = (_) => failure(502, 'Máy chủ bận.');
+    await leaveAndReturn(tester);
+    await tester.pumpAndSettle();
+    expect(api.calls, [list, list]);
+    expect(find.byType(SnackBar), findsNothing);
+    expect(chatTile(1), findsOneWidget);
+
+    await tester.tap(refreshButton); // tự bấm thì phải biết vì sao không được
+    await tester.pumpAndSettle();
+    expect(find.text('Máy chủ bận.'), findsOneWidget);
+    expect(chatTile(1), findsOneWidget);
+  });
+
+  testWidgets('second manual refresh within 3 seconds makes no call', (
+    tester,
+  ) async {
+    var count = 1;
     final api = FakeApi(
-      (r) => ok(r.method == 'POST' ? reply : pageJson([chatJson(1)])),
+      (_) => ok(pageJson([chatJson(1, messageCount: count)])),
     );
     final app = ChatTestApp(tester, api);
     await app.start();
     await app.openList();
+    Future<void> pull() async {
+      await tester.fling(
+        find.byType(CustomScrollView),
+        const Offset(0, 400),
+        1000,
+      );
+      await tester.pumpAndSettle();
+    }
 
-    await tester.tap(syncButton);
-    await tester.pumpAndSettle();
-    expect(find.text('Không có cuộc trò chuyện mới'), findsOneWidget);
-
-    reply = syncJson('COOLDOWN', chats: [chatJson(1)]);
-    await tester.fling(
-      find.byType(CustomScrollView),
-      const Offset(0, 400),
-      1000,
-    );
-    await tester.pumpAndSettle();
+    count = 2;
+    await tester.tap(refreshButton);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Đã cập nhật'), findsOneWidget);
+    expect(find.textContaining('2 tin nhắn'), findsOneWidget);
+    await tester.tap(refreshButton);
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Vừa cập nhật'), findsOneWidget);
-    expect(api.calls, [list, autoSync, manualSync, manualSync]);
+    expect(api.calls, [list, list]);
+
+    await tester.pump(const Duration(seconds: 3));
+    await pull();
+    expect(find.text('Chưa có gì mới'), findsOneWidget);
+    expect(api.calls, [list, list, list]);
   });
 
-  testWidgets('returning from background on this screen auto syncs', (
+  testWidgets('no second call while one is running', (tester) async {
+    final later = Completer<FakeReply>();
+    final api = storedThen([chatJson(1)], later);
+    final app = ChatTestApp(tester, api);
+    await app.start();
+    await app.openList();
+    await leaveAndReturn(tester);
+    await tester.tap(refreshButton);
+    await leaveAndReturn(tester);
+    expect(api.calls, [list, list]);
+    later.complete(ok(pageJson([chatJson(1)])));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('returning from background refreshes the screen in front', (
     tester,
   ) async {
     final api = FakeApi(
       (r) => ok(
         r.path.endsWith('messages')
             ? pageJson([messageJson(1)])
-            : r.method == 'POST'
-            ? syncJson('COOLDOWN', chats: [chatJson(1)])
             : pageJson([chatJson(1)]),
       ),
     );
     final app = ChatTestApp(tester, api);
     await app.start();
     await app.openList();
-
-    Future<void> leaveAndReturn() async {
-      for (final state in [
-        AppLifecycleState.inactive,
-        AppLifecycleState.hidden,
-        AppLifecycleState.paused,
-        AppLifecycleState.hidden,
-        AppLifecycleState.inactive,
-        AppLifecycleState.resumed,
-      ]) {
-        tester.binding.handleAppLifecycleStateChanged(state);
-      }
-      await tester.pumpAndSettle();
-    }
-
-    await leaveAndReturn();
-    expect(api.calls, [list, autoSync, autoSync]);
+    await leaveAndReturn(tester);
+    await tester.pumpAndSettle();
+    expect(api.calls, [list, list]);
 
     await app.openChat(1);
     api.requests.clear();
-    await leaveAndReturn();
-    expect(api.calls, isEmpty); // đang xem đoạn chat, không phải danh sách
+    await leaveAndReturn(tester);
+    await tester.pumpAndSettle();
+    expect(api.calls, ['GET devices/24/chats/1/messages']);
   });
 
-  testWidgets('PARTIAL shows "Còn 3 đoạn chat chưa tải, kéo để thử lại"', (
-    tester,
-  ) async {
-    final api = FakeApi(
-      (r) => ok(
-        r.method == 'POST'
-            ? syncJson('PARTIAL', pendingChats: 3, chats: [chatJson(1)])
-            : pageJson([chatJson(1)]),
-      ),
-    );
+  testWidgets('background refresh keeps the scroll position', (tester) async {
+    final later = Completer<FakeReply>();
+    final stored = [for (var id = 30; id >= 1; id--) chatJson(id)];
+    final api = storedThen(stored, later);
     final app = ChatTestApp(tester, api);
     await app.start();
     await app.openList();
-    expect(
-      find.text('Còn 3 đoạn chat chưa tải, kéo để thử lại'),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('background sync keeps the scroll position', (tester) async {
-    final syncing = Completer<FakeReply>();
-    final stored = [for (var id = 30; id >= 1; id--) chatJson(id)];
-    final api = FakeApi(
-      (r) => r.method == 'POST' ? syncing.future : ok(pageJson(stored)),
-    );
-    final app = ChatTestApp(tester, api);
-    await app.start();
-    unawaited(app.router.push('/devices/24/logs'));
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
+    await leaveAndReturn(tester);
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1)); // khuôn mặt thu nhỏ xong
@@ -208,17 +186,13 @@ void main() {
         .firstWhere((k) => tester.getTopLeft(find.byKey(k)).dy > 200);
     final before = tester.getTopLeft(find.byKey(watched)).dy;
 
-    syncing.complete(
+    later.complete(
       ok(
-        syncJson(
-          'UPDATED',
-          newChats: 2,
-          chats: [
-            chatJson(32, title: 'Tiêu đề rất dài ' * 6),
-            chatJson(31),
-            ...stored,
-          ],
-        ),
+        pageJson([
+          chatJson(32, title: 'Tiêu đề rất dài ' * 6),
+          chatJson(31),
+          ...stored,
+        ]),
       ),
     );
     await tester.pumpAndSettle();
@@ -234,15 +208,6 @@ void main() {
   ) async {
     var failOnce = true;
     final api = FakeApi((r) {
-      if (r.method == 'POST') {
-        return ok(
-          syncJson(
-            'COOLDOWN',
-            hasMore: true,
-            chats: [for (var id = 60; id > 30; id--) chatJson(id)],
-          ),
-        );
-      }
       final before = r.queryParameters['before'] as int? ?? 61;
       if (before == 31 && failOnce) {
         failOnce = false;
@@ -262,31 +227,23 @@ void main() {
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -9000));
     await tester.pumpAndSettle();
     expect(find.textContaining('Máy chủ bận.'), findsOneWidget);
-    expect(api.calls, hasLength(3)); // cuộn tiếp không tự gọi lại
+    expect(api.calls, hasLength(2)); // cuộn tiếp không tự gọi lại
     await tester.tap(find.textContaining('Máy chủ bận.'));
     await tester.pumpAndSettle();
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -9000));
     await tester.pumpAndSettle();
     expect(chatTile(1), findsOneWidget);
-    expect(api.calls, [list, autoSync, '$list?before=31', '$list?before=31']);
+    expect(api.calls, [list, '$list?before=31', '$list?before=31']);
   });
 
   test('older page arriving after the list was replaced is dropped', () async {
     final older = Completer<FakeReply>();
+    var newest = 60;
     final api = FakeApi((r) {
-      if (r.method == 'POST') {
-        return ok(
-          syncJson(
-            'UPDATED',
-            hasMore: true,
-            chats: [for (var id = 100; id > 70; id--) chatJson(id)],
-          ),
-        );
-      }
       return r.queryParameters.isEmpty
           ? ok(
               pageJson([
-                for (var id = 60; id > 30; id--) chatJson(id),
+                for (var id = newest; id > newest - 30; id--) chatJson(id),
               ], hasMore: true),
             )
           : older.future;
@@ -299,7 +256,8 @@ void main() {
     await container.read(chatListProvider('24').future);
     final controller = container.read(chatListProvider('24').notifier);
     final loading = controller.loadMore();
-    await controller.sync(auto: true);
+    newest = 100;
+    await controller.refresh();
     older.complete(ok(pageJson([chatJson(30)])));
     await loading;
 
@@ -309,37 +267,29 @@ void main() {
     expect(state.isLoadingMore, isFalse);
   });
 
-  /// Mở danh sách 60 chat, chạy [scroll], trả lời đồng bộ với [newChats] chat mới, rồi cho biết
+  /// Mở danh sách 60 chat, chạy [scroll], trả lời lần đọc lại với [newChats] chat mới, rồi cho biết
   /// chat nào đang nằm ở vị trí đầu màn hình.
-  Future<(String, double)> scrollDuringSync(
+  Future<(String, double)> scrollDuringRefresh(
     WidgetTester tester,
     int newChats,
     Future<void> Function() scroll,
   ) async {
-    final syncing = Completer<FakeReply>();
+    final later = Completer<FakeReply>();
     final stored = [
       for (var id = 60; id >= 1; id--)
         chatJson(id, title: id.isEven ? 'Tiêu đề rất dài ' * 5 : 'Chat $id'),
     ];
-    final api = FakeApi(
-      (r) => r.method == 'POST' ? syncing.future : ok(pageJson(stored)),
-    );
-    final app = ChatTestApp(tester, api);
+    final app = ChatTestApp(tester, storedThen(stored, later));
     await app.start();
-    unawaited(app.router.push('/devices/24/logs'));
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
+    await app.openList();
+    await leaveAndReturn(tester);
     await scroll();
-    syncing.complete(
+    later.complete(
       ok(
-        syncJson(
-          'UPDATED',
-          newChats: newChats,
-          chats: [
-            for (var id = 60 + newChats; id > 60; id--) chatJson(id),
-            ...stored,
-          ],
-        ),
+        pageJson([
+          for (var id = 60 + newChats; id > 60; id--) chatJson(id),
+          ...stored,
+        ]),
       ),
     );
     await tester.pumpAndSettle();
@@ -354,10 +304,7 @@ void main() {
         await tester.pumpAndSettle();
       }
       expect(chatTile(60 + newChats), findsOneWidget);
-      expect(
-        find.textContaining('sẽ hiện sau khi bạn nói xong'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('xem lời vừa nói'), findsOneWidget);
     }
     await tester.pumpWidget(const SizedBox());
     return result;
@@ -369,9 +316,9 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     }
 
-    final without = await scrollDuringSync(tester, 0, scroll);
+    final without = await scrollDuringRefresh(tester, 0, scroll);
     for (final count in [1, 12, 25]) {
-      final (id, dy) = await scrollDuringSync(tester, count, scroll);
+      final (id, dy) = await scrollDuringRefresh(tester, count, scroll);
       expect(id, without.$1, reason: '$count chat mới');
       expect(dy, moreOrLessEquals(without.$2), reason: '$count chat mới');
     }
@@ -389,51 +336,44 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
 
-    final without = await scrollDuringSync(tester, 0, scroll);
-    final (id, dy) = await scrollDuringSync(tester, 12, scroll);
+    final without = await scrollDuringRefresh(tester, 0, scroll);
+    final (id, dy) = await scrollDuringRefresh(tester, 12, scroll);
     expect(id, without.$1);
     expect(dy, moreOrLessEquals(without.$2, epsilon: 0.5));
   });
 
-  testWidgets('leaving during a fling does not block later syncs', (
+  testWidgets('leaving during a fling does not block later refreshes', (
     tester,
   ) async {
-    final syncing = Completer<FakeReply>();
+    final later = Completer<FakeReply>();
     final stored = [for (var id = 60; id >= 1; id--) chatJson(id)];
-    var first = true;
-    final api = FakeApi((r) {
-      if (r.method != 'POST') return ok(pageJson(stored));
-      if (!first) return ok(syncJson('COOLDOWN', chats: stored));
-      first = false;
-      return syncing.future;
-    });
+    final api = storedThen(stored, later);
     final app = ChatTestApp(tester, api);
     await app.start();
-    unawaited(app.router.push('/devices/24/logs'));
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
+    await app.openList();
+    await leaveAndReturn(tester);
     await tester.fling(
       find.byType(CustomScrollView),
       const Offset(0, -500),
       3000,
     );
-    syncing.complete(ok(syncJson('UPDATED', chats: stored)));
+    later.complete(ok(pageJson(stored)));
     await tester.pump(const Duration(milliseconds: 20));
     await app.back();
     await app.openList();
-    expect(api.calls, [list, autoSync, autoSync]);
+    expect(api.calls, [list, list, list]);
   });
 
   test(
-    'a sync started before the list was dropped cannot overwrite it',
+    'a refresh started before the list was dropped cannot overwrite it',
     () async {
-      final syncing = Completer<FakeReply>();
-      var chat = 1;
-      final api = FakeApi(
-        (r) => r.method == 'POST'
-            ? syncing.future
-            : ok(pageJson([chatJson(chat)])),
-      );
+      final late = Completer<FakeReply>();
+      final replies = <FutureOr<FakeReply>>[
+        ok(pageJson([chatJson(1)])),
+        late.future,
+        ok(pageJson([chatJson(2)])),
+      ];
+      final api = FakeApi((_) => replies.removeAt(0));
       final container = ProviderContainer(
         overrides: [dioProvider.overrideWithValue(api.dio)],
       );
@@ -441,12 +381,12 @@ void main() {
       final provider = chatListProvider('24');
       container.listen(provider, (_, _) {});
       await container.read(provider.future);
-      final late = container.read(provider.notifier).sync(auto: true);
-      chat = 2;
+      final refreshing = container.read(provider.notifier).refresh();
+      await pumpEventQueue();
       container.invalidate(provider);
       await container.read(provider.future);
-      syncing.complete(ok(syncJson('UPDATED', chats: [chatJson(1)])));
-      expect(await late, isNull);
+      late.complete(ok(pageJson([chatJson(1)])));
+      expect(await refreshing, isNull);
       expect(container.read(provider).requireValue.items.single.chatId, 2);
     },
   );
@@ -458,11 +398,7 @@ void main() {
     final api = FakeApi((r) {
       if (!owned) return failure(404, 'Không tìm thấy thiết bị');
       if (r.path.endsWith('messages')) return ok(pageJson([messageJson(1)]));
-      return ok(
-        r.method == 'POST'
-            ? syncJson('COOLDOWN', chats: [chatJson(1)])
-            : pageJson([chatJson(1)]),
-      );
+      return ok(pageJson([chatJson(1)]));
     });
     final app = ChatTestApp(tester, api);
     await app.start();
@@ -473,7 +409,7 @@ void main() {
     const conversation = (deviceId: '24', chatId: 1);
     expect(container.exists(chatConversationProvider(conversation)), isTrue);
     owned = false;
-    await tester.tap(syncButton);
+    await tester.tap(refreshButton);
     await tester.pumpAndSettle();
     expect(chatTile(1), findsNothing);
     expect(find.text('Không tìm thấy thiết bị'), findsOneWidget);
@@ -488,70 +424,55 @@ void main() {
     unawaited(app.router.push('/devices/24/logs'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    await tester.tap(syncButton);
+    await tester.tap(refreshButton);
     await tester.pump();
     expect(api.calls, [list]);
     loading.complete(failure(503, 'Bận.'));
     await tester.pumpAndSettle();
   });
 
-  testWidgets('messageCount null shows "Chưa tải" and is refreshed on return', (
+  testWidgets('returning from a chat shows its new title and count', (
     tester,
   ) async {
-    var loaded = false;
+    var opened = false;
     final api = FakeApi((r) {
       if (r.path.endsWith('messages')) {
-        loaded = true;
+        opened = true;
         return ok(pageJson([messageJson(1)]));
       }
-      final chat = chatJson(7, messageCount: loaded ? 1 : null);
       return ok(
-        r.method == 'POST'
-            ? syncJson('COOLDOWN', chats: [chat])
-            : pageJson([chat]),
+        pageJson([
+          opened
+              ? chatJson(7, title: 'Vì sao trời xanh', messageCount: 6)
+              : chatJson(7, title: 'Sao trời xanh thế?', messageCount: 1),
+        ]),
       );
     });
     final app = ChatTestApp(tester, api);
     await app.start();
     await app.openList();
-    expect(find.textContaining('Chưa tải ·'), findsOneWidget);
-
     await tester.tap(chatTile(7));
     await tester.pumpAndSettle();
-    expect(find.text('Tin 1'), findsOneWidget);
     await app.back();
-    expect(find.textContaining('1 tin nhắn ·'), findsOneWidget);
-    expect(api.calls.last, '$list?before=8');
+    expect(find.text('Vì sao trời xanh'), findsOneWidget);
+    expect(find.textContaining('6 tin nhắn'), findsOneWidget);
   });
 
-  testWidgets('shows "Cuộc trò chuyện sẽ hiện sau khi bạn nói xong"', (
-    tester,
-  ) async {
-    final api = FakeApi(
-      (r) => ok(r.method == 'POST' ? syncJson('NO_CHANGE') : pageJson([])),
-    );
+  testWidgets('shows "Kéo xuống để xem lời vừa nói"', (tester) async {
+    final api = FakeApi((r) => ok(pageJson([])));
     final app = ChatTestApp(tester, api);
     await app.start();
     await app.openList();
-    expect(
-      find.text('Cuộc trò chuyện sẽ hiện sau khi bạn nói xong'),
-      findsOneWidget,
-    );
+    expect(find.text('Kéo xuống để xem lời vừa nói'), findsOneWidget);
     expect(find.text('Chưa có cuộc trò chuyện'), findsOneWidget);
   });
 
-  testWidgets('first load failure offers retry, which also syncs', (
-    tester,
-  ) async {
+  testWidgets('first load failure offers retry', (tester) async {
     var down = true;
     final api = FakeApi(
       (r) => down
           ? failure(503, 'Máy chủ đang bận.')
-          : ok(
-              r.method == 'POST'
-                  ? syncJson('COOLDOWN', chats: [chatJson(1)])
-                  : pageJson([chatJson(1)]),
-            ),
+          : ok(pageJson([chatJson(1)])),
     );
     final app = ChatTestApp(tester, api);
     await app.start();
@@ -561,14 +482,11 @@ void main() {
     await tester.tap(find.byKey(const Key('chat-history-retry')));
     await tester.pumpAndSettle();
     expect(chatTile(1), findsOneWidget);
-    expect(api.calls, [list, list, autoSync]);
+    expect(api.calls, [list, list]);
   });
 
   /// Ứng dụng đầy đủ, có đăng nhập. Mỗi tài khoản có robot 24 với một chat riêng.
-  Future<(FakeApi, MemoryTokenStorage)> pumpFullApp(
-    WidgetTester tester, {
-    int syncStatus = 200,
-  }) async {
+  Future<(FakeApi, MemoryTokenStorage)> pumpFullApp(WidgetTester tester) async {
     final storage = MemoryTokenStorage(token: 'jwt-a');
     late final FakeApi api;
     api = FakeApi((r) {
@@ -592,11 +510,6 @@ void main() {
       }
       if (r.path.endsWith('messages')) {
         return ok(pageJson([messageJson(1, content: 'Lời của A')]));
-      }
-      if (r.method == 'POST') {
-        return syncStatus == 200
-            ? ok(syncJson('COOLDOWN', chats: [chat]))
-            : failure(syncStatus, 'Vui lòng liên hệ quản trị viên.');
       }
       return ok(pageJson([chat]));
     });
@@ -625,7 +538,10 @@ void main() {
   }
 
   testWidgets('503 from the server does not sign the user out', (tester) async {
-    await pumpFullApp(tester, syncStatus: 503);
+    final (api, _) = await pumpFullApp(tester);
+    api.handler = (_) => failure(503, 'Vui lòng liên hệ quản trị viên.');
+    await tester.tap(refreshButton);
+    await tester.pumpAndSettle();
     expect(find.text('Vui lòng liên hệ quản trị viên.'), findsOneWidget);
     expect(find.text('Chat của A'), findsOneWidget);
   });

@@ -14,7 +14,6 @@ import '../../../../core/widgets/robot_face.dart';
 import '../../../device/presentation/widgets/rename_device_dialog.dart';
 import '../../application/chat_list_controller.dart';
 import '../../data/models/chat_summary.dart';
-import '../../data/models/sync_result.dart';
 import '../widgets/delete_chat_dialog.dart';
 import '../widgets/chat_error_view.dart';
 
@@ -38,7 +37,10 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen>
   final _scrollController = ScrollController();
   late final AppLifecycleListener _lifecycle;
 
-  bool _isSyncing = false;
+  bool _isRefreshing = false;
+
+  /// Còn chạy là vừa bấm làm mới chưa tới 3 giây.
+  Timer? _cooldown;
   late String? _deviceName = widget.deviceName;
 
   final _face = RobotFaceController();
@@ -74,15 +76,21 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen>
     _scrollController.addListener(_onScroll);
     _lifecycle = AppLifecycleListener(
       onResume: () {
-        if (ModalRoute.isCurrentOf(context) ?? true) unawaited(_autoSync());
+        if (ModalRoute.isCurrentOf(context) ?? true) {
+          unawaited(_refreshQuietly());
+        }
       },
     );
-    WidgetsBinding.instance.addPostFrameCallback((_) => _autoSync());
+    // Chưa có gì trong RAM thì danh sách đang tự tải lần đầu, không cần đọc lại.
+    if (ref.read(_provider).hasValue) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _refreshQuietly());
+    }
   }
 
   @override
   void dispose() {
     if (_idle?.isCompleted == false) _idle!.complete();
+    _cooldown?.cancel();
     _lifecycle.dispose();
     _scrollController.dispose();
     _gap.dispose();
@@ -110,50 +118,49 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen>
     if (isSmall != _isFaceSmall) setState(() => _isFaceSmall = isSmall);
   }
 
-  /// Chờ dữ liệu đã lưu hiện ra trước, rồi mới đồng bộ ngầm. Máy chủ tự giới hạn 5 phút một lần.
-  Future<void> _autoSync() async {
+  /// Tự đọc lại khi mở màn hình và khi quay lại app. Lỗi thì giữ nguyên danh sách, không làm phiền.
+  Future<void> _refreshQuietly() async {
     if (!mounted) return;
     try {
       await ref.read(_provider.future);
     } on ApiFailure {
       return; // màn hình đang hiện lỗi và nút "Thử lại"
     }
-    await _sync(auto: true);
+    await _refresh(auto: true);
   }
 
-  Future<void> _sync({required bool auto}) async {
-    if (!mounted || _isSyncing) return;
-    setState(() => _isSyncing = true);
+  Future<void> _refreshByHand() async {
+    if (_cooldown?.isActive ?? false) return _showMessage('Vừa cập nhật');
+    _cooldown = Timer(const Duration(seconds: 3), () {});
+    await _refresh(auto: false);
+  }
+
+  Future<void> _refresh({required bool auto}) async {
+    if (!mounted || _isRefreshing) return;
+    setState(() => _isRefreshing = true);
     _face.isBusy = true;
     try {
-      final result = await ref
+      final hasChanged = await ref
           .read(_provider.notifier)
-          .sync(auto: auto, beforeShow: _untilIdle);
-      if (result != null) _showMessage(_describe(result, auto: auto));
-      if (mounted && result?.status == SyncStatus.updated) {
+          .refresh(beforeShow: _untilIdle);
+      if (!mounted || hasChanged == null) return;
+      if (hasChanged) {
         if (!auto) Feel.play(FeelEvent.happy);
         _face
           ..flash(FaceMood.happy, const Duration(milliseconds: 1200))
           ..ripple();
       }
+      if (!auto) _showMessage(hasChanged ? 'Đã cập nhật' : 'Chưa có gì mới');
     } on ApiFailure catch (failure) {
-      if (!auto) Feel.play(FeelEvent.error);
+      if (auto) return;
+      Feel.play(FeelEvent.error);
       _showMessage(failure.message);
     } finally {
-      if (mounted) setState(() => _isSyncing = false);
-      _face.isBusy = false;
+      if (mounted) {
+        setState(() => _isRefreshing = false);
+        _face.isBusy = false;
+      }
     }
-  }
-
-  /// null là không cần báo gì: tự đồng bộ mà không có gì mới thì không làm phiền.
-  static String? _describe(SyncResult result, {required bool auto}) {
-    return switch (result.status) {
-      SyncStatus.updated => 'Đã cập nhật',
-      SyncStatus.partial =>
-        'Còn ${result.pendingChats} đoạn chat chưa tải, kéo để thử lại',
-      SyncStatus.noChange => auto ? null : 'Không có cuộc trò chuyện mới',
-      SyncStatus.cooldown => auto ? null : 'Vừa cập nhật',
-    };
   }
 
   void _showMessage(String? message) {
@@ -163,10 +170,7 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen>
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  void _retry() {
-    ref.invalidate(_provider);
-    unawaited(_autoSync());
-  }
+  void _retry() => ref.invalidate(_provider);
 
   Future<void> _rename() async {
     final name = await showRenameDeviceDialog(
@@ -189,9 +193,8 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen>
       pathParameters: {'deviceId': widget.deviceId, 'chatId': '${chat.chatId}'},
       extra: chat.displayTitle,
     );
-    if (mounted && chat.messageCount == null) {
-      await ref.read(_provider.notifier).reloadChat(chat.chatId);
-    }
+    // Trong lúc xem, chat có thể dài thêm, được đặt tên, hoặc bị xóa trên điện thoại khác.
+    await _refreshQuietly();
   }
 
   Future<void> _showActions(ChatSummary chat) async {
@@ -343,7 +346,7 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen>
       (previous, next) => _holdPosition(previous?.value, next.value),
     );
     final chats = ref.watch(_provider);
-    final canSync = !_isSyncing && chats.hasValue;
+    final canRefresh = !_isRefreshing && chats.hasValue;
 
     _face.mood = chats.hasError && !chats.isLoading
         ? FaceMood.error
@@ -357,10 +360,10 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen>
       scrollsUnderBottom: true,
       actions: [
         IconButton(
-          key: const Key('chat-history-sync'),
+          key: const Key('chat-history-refresh'),
           tooltip: 'Kiểm tra cuộc trò chuyện mới',
-          onPressed: canSync ? () => _sync(auto: false) : null,
-          icon: _isSyncing
+          onPressed: canRefresh ? _refreshByHand : null,
+          icon: _isRefreshing
               ? const SizedBox.square(
                   dimension: 20,
                   child: CircularProgressIndicator(strokeWidth: 2),
@@ -391,7 +394,7 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen>
                   data: (data) => RefreshIndicator(
                     onRefresh: () {
                       Feel.play(FeelEvent.pull);
-                      return _sync(auto: false);
+                      return _refreshByHand();
                     },
                     child: _buildList(data),
                   ),
@@ -565,7 +568,6 @@ class _ChatTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final count = chat.messageCount;
     return Card(
       key: Key('chat-tile-${chat.chatId}'),
       margin: const EdgeInsets.only(bottom: 9),
@@ -585,7 +587,7 @@ class _ChatTile extends StatelessWidget {
             style: theme.textTheme.titleMedium,
           ),
           subtitle: Text(
-            '${count == null ? 'Chưa tải' : '$count tin nhắn'} · '
+            '${chat.messageCount} tin nhắn · '
             '${_formatDate(chat.occurredAt)}',
             style: theme.textTheme.labelSmall,
           ),
@@ -674,10 +676,7 @@ class _DeviceHeader extends StatelessWidget {
               ),
             ],
           ),
-          Text(
-            'Cuộc trò chuyện sẽ hiện sau khi bạn nói xong',
-            style: text.bodySmall,
-          ),
+          Text('Kéo xuống để xem lời vừa nói', style: text.bodySmall),
         ],
       ),
     );
@@ -699,7 +698,7 @@ class _EmptyChats extends StatelessWidget {
             Text('Chưa có cuộc trò chuyện', style: text.titleLarge),
             const SizedBox(height: 8),
             Text(
-              'Kéo xuống để kiểm tra lại.',
+              'Nói với robot một câu rồi kéo xuống nhé.',
               textAlign: TextAlign.center,
               style: text.bodyMedium,
             ),

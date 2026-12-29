@@ -1,7 +1,7 @@
 # AmiMate App
 
 App Flutter cho người dùng: liên kết robot bằng PIN và xem các cuộc trò chuyện với robot.
-App chỉ gọi [Backend AmiMate](../AmiMateBE/README.md), không bao giờ gọi Xiaozhi.
+App chỉ gọi [Backend AmiMate](../AmiMateBE/README.md), không gọi máy chủ robot hay dịch vụ AI nào.
 
 ## Địa chỉ Backend
 

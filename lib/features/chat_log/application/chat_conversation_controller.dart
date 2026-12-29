@@ -7,8 +7,8 @@ import 'chat_list_controller.dart';
 
 typedef ChatConversationKey = ({String deviceId, int chatId});
 
-/// Nội dung một đoạn chat. Chat đã kết thúc không thay đổi, nên tải được thì giữ trong RAM và
-/// mở lại không gọi máy chủ; tải lỗi thì không giữ, nên mở lại sẽ thử lại.
+/// Nội dung một đoạn chat. Tải được thì giữ trong RAM: mở lại hiện ngay bản đang giữ rồi mới đọc
+/// lại, vì robot có thể đang nói. Tải lỗi thì không giữ, nên mở lại sẽ thử lại.
 final chatConversationProvider = AsyncNotifierProvider.autoDispose
     .family<
       ChatConversationController,
@@ -22,7 +22,6 @@ class ChatConversationState {
     required this.hasMore,
     this.isLoadingOlder = false,
     this.loadOlderError,
-    this.expectedCount,
   });
 
   /// Mới nhất trước.
@@ -30,45 +29,85 @@ class ChatConversationState {
   final bool hasMore;
   final bool isLoadingOlder;
   final String? loadOlderError;
-
-  /// Tổng số tin theo danh sách chat lúc tải; null nếu khi đó chưa biết.
-  final int? expectedCount;
-
-  /// Nội dung này có còn đúng khi danh sách báo chat có [messageCount] tin không.
-  bool matches(int messageCount) =>
-      hasMore ? expectedCount == messageCount : items.length == messageCount;
 }
 
 class ChatConversationController extends AsyncNotifier<ChatConversationState> {
   ChatConversationController(this.key);
 
   final ChatConversationKey key;
+  Ref? _refreshing;
 
   @override
   Future<ChatConversationState> build() async {
     final ref = this.ref;
-    final expectedCount = _countInList(ref);
     final page = await ref
         .watch(chatRepositoryProvider)
         .getMessages(key.deviceId, key.chatId);
     keepChatsInMemory(ref);
-    return ChatConversationState(
-      items: page.items,
-      hasMore: page.hasMore,
-      expectedCount: expectedCount,
-    );
-  }
-
-  int? _countInList(Ref ref) {
-    final list = chatListProvider(key.deviceId);
-    if (!ref.exists(list)) return null;
-    for (final chat in ref.read(list).value?.items ?? const []) {
-      if (chat.chatId == key.chatId) return chat.messageCount;
-    }
-    return null;
+    return ChatConversationState(items: page.items, hasMore: page.hasMore);
   }
 
   void reload() => ref.invalidateSelf();
+
+  /// Đọc lại các tin mới nhất. Trả về true nếu có gì khác; null nếu đang có một lần đọc lại khác hoặc
+  /// chưa có nội dung nào. Lỗi: giữ nguyên nội dung và ném [ApiFailure], 404 là chat không còn.
+  Future<bool?> refresh() async {
+    final ref = this.ref;
+    if (!state.hasValue || identical(_refreshing, ref)) return null;
+    _refreshing = ref;
+    try {
+      final page = await ref
+          .read(chatRepositoryProvider)
+          .getMessages(key.deviceId, key.chatId);
+      if (!ref.mounted) return null;
+      final current = state.requireValue;
+      final (items, hasMore) = _merge(current, page);
+      final hasChanged =
+          items.length != current.items.length ||
+          items.indexed.any(
+            (e) =>
+                e.$2.messageId != current.items[e.$1].messageId ||
+                e.$2.content != current.items[e.$1].content,
+          );
+      if (hasChanged) {
+        state = AsyncData(
+          ChatConversationState(
+            items: items,
+            hasMore: hasMore,
+            isLoadingOlder: current.isLoadingOlder,
+            loadOlderError: current.loadOlderError,
+          ),
+        );
+      }
+      return hasChanged;
+    } on ApiFailure {
+      if (!ref.mounted) return null;
+      rethrow;
+    } finally {
+      if (identical(_refreshing, ref)) _refreshing = null;
+    }
+  }
+
+  /// Trang mới thay phần trùng mã tin, vì câu robot đang nói sẽ dài thêm. Trang mới không chạm phần
+  /// đang có thì ở giữa còn tin chưa tải, nên thay tất cả thay vì để khuyết.
+  static (List<ChatMessage>, bool) _merge(
+    ChatConversationState current,
+    CursorPage<ChatMessage> page,
+  ) {
+    if (!page.hasMore || page.items.isEmpty || current.items.isEmpty) {
+      return (page.items, page.hasMore);
+    }
+    final oldest = page.items.last.messageId;
+    if (current.items.first.messageId < oldest) return (page.items, true);
+    final older = [
+      for (final message in current.items)
+        if (message.messageId < oldest) message,
+    ];
+    return (
+      [...page.items, ...older],
+      older.isEmpty ? page.hasMore : current.hasMore,
+    );
+  }
 
   /// Sau một lần lỗi thì chỉ tải lại khi người dùng chạm [retry], không tự gọi theo mỗi lần cuộn.
   Future<void> loadOlder({bool retry = false}) async {
@@ -82,29 +121,28 @@ class ChatConversationController extends AsyncNotifier<ChatConversationState> {
         items: current.items,
         hasMore: true,
         isLoadingOlder: true,
-        expectedCount: current.expectedCount,
       ),
     );
+    final before = current.items.last.messageId;
     CursorPage<ChatMessage>? page;
     String? error;
     try {
       page = await ref
           .read(chatRepositoryProvider)
-          .getMessages(
-            key.deviceId,
-            key.chatId,
-            before: current.items.last.messageId,
-          );
+          .getMessages(key.deviceId, key.chatId, before: before);
     } on ApiFailure catch (failure) {
       error = failure.message;
     }
     if (!ref.mounted) return;
+    // Nội dung có thể vừa được đọc lại trong lúc chờ; chỉ ghép khi trang này vẫn nối tiếp.
+    final latest = state.requireValue;
+    final fits =
+        latest.items.isNotEmpty && latest.items.last.messageId == before;
     state = AsyncData(
       ChatConversationState(
-        items: [...current.items, ...?page?.items],
-        hasMore: page?.hasMore ?? true,
+        items: [...latest.items, if (fits) ...?page?.items],
+        hasMore: fits && page != null ? page.hasMore : latest.hasMore,
         loadOlderError: error,
-        expectedCount: current.expectedCount,
       ),
     );
   }

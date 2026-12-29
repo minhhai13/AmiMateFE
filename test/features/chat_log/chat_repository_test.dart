@@ -2,7 +2,6 @@ import 'package:amimate/core/network/api_failure.dart';
 import 'package:amimate/features/chat_log/data/models/chat_message.dart';
 import 'package:amimate/features/chat_log/data/models/chat_summary.dart';
 import 'package:amimate/features/chat_log/data/models/cursor_page.dart';
-import 'package:amimate/features/chat_log/data/models/sync_result.dart';
 import 'package:amimate/features/chat_log/data/repositories/chat_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -23,7 +22,7 @@ void main() {
     'createdAt': '2026-10-25T08:12:50Z',
   };
 
-  test('parses chats, messages and sync result from the spec examples', () {
+  test('parses chats and messages from the spec examples', () {
     final chats = CursorPage.fromJson({
       'items': [chat],
       'hasMore': false,
@@ -49,37 +48,10 @@ void main() {
     expect(messages.items.first.isUser, isFalse);
     expect(messages.items.first.content, 'Chào bạn nha!');
     expect(messages.items.last.isUser, isTrue);
-
-    for (final (name, status) in [
-      ('UPDATED', SyncStatus.updated),
-      ('NO_CHANGE', SyncStatus.noChange),
-      ('COOLDOWN', SyncStatus.cooldown),
-      ('PARTIAL', SyncStatus.partial),
-    ]) {
-      final sync = SyncResult.fromJson({
-        'status': name,
-        'newChats': 2,
-        'pendingChats': 1,
-        'chats': {
-          'items': [chat],
-          'hasMore': true,
-        },
-      });
-      expect(sync.status, status);
-      expect(sync.newChats, 2);
-      expect(sync.pendingChats, 1);
-      expect(sync.chats.items.single.chatId, 89508199);
-      expect(sync.chats.hasMore, isTrue);
-    }
   });
 
-  test('messageCount null means not downloaded', () {
-    final summary = ChatSummary.fromJson({
-      ...chat,
-      'title': null,
-      'messageCount': null,
-    });
-    expect(summary.messageCount, isNull);
+  test('a chat without a title gets a name', () {
+    final summary = ChatSummary.fromJson({...chat, 'title': null});
     expect(summary.displayTitle, 'Cuộc trò chuyện 89508199');
     expect(
       ChatSummary.fromJson({...chat, 'title': '  '}).displayTitle,
@@ -87,20 +59,11 @@ void main() {
     );
   });
 
-  test('unknown status or missing field throws FormatException', () {
-    final sync = {
-      'status': 'UPDATED',
-      'newChats': 0,
-      'pendingChats': 0,
-      'chats': {'items': <Object>[], 'hasMore': false},
-    };
+  test('wrong or missing field throws FormatException', () {
     final bad = <void Function()>[
-      () => SyncResult.fromJson({...sync, 'status': 'OTHER'}),
-      () => SyncResult.fromJson({...sync}..remove('newChats')),
-      () => SyncResult.fromJson({...sync}..remove('chats')),
       () => ChatSummary.fromJson({...chat, 'chatId': '1'}),
       () => ChatSummary.fromJson({...chat, 'occurredAt': 'x'}),
-      () => ChatSummary.fromJson({...chat, 'messageCount': 'x'}),
+      () => ChatSummary.fromJson({...chat, 'messageCount': null}),
       () => ChatMessage.fromJson({...message, 'role': 'TOOL'}),
       () => ChatMessage.fromJson({...message, 'content': null}),
       () => CursorPage.fromJson({'items': <Object>[]}, ChatSummary.fromJson),
@@ -116,24 +79,18 @@ void main() {
     }
   });
 
-  test('omits before when null and sends auto=true for auto sync', () async {
-    final api = FakeApi(
-      (r) => ok(r.method == 'POST' ? syncJson('NO_CHANGE') : pageJson([])),
-    );
+  test('omits before when null', () async {
+    final api = FakeApi((r) => ok(pageJson([])));
     final repository = ChatRepository(api.dio);
 
     await repository.getChats('24');
     await repository.getChats('24', before: 7);
-    await repository.sync('24', auto: true);
-    await repository.sync('24', auto: false);
     await repository.getMessages('24', 9);
     await repository.getMessages('24', 9, before: 3);
 
     expect(api.calls, [
       'GET devices/24/chats',
       'GET devices/24/chats?before=7',
-      'POST devices/24/sync?auto=true',
-      'POST devices/24/sync?auto=false',
       'GET devices/24/chats/9/messages',
       'GET devices/24/chats/9/messages?before=3',
     ]);
@@ -144,7 +101,6 @@ void main() {
     final repository = ChatRepository(api.dio);
     for (final call in [
       () => repository.getChats('1'),
-      () => repository.sync('1', auto: true),
       () => repository.getMessages('1', 2),
     ]) {
       await expectLater(

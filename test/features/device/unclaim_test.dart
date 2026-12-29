@@ -53,11 +53,7 @@ void main() {
         ]);
       }
       if (r.path.endsWith('messages')) return ok(pageJson([messageJson(1)]));
-      return ok(
-        r.method == 'POST'
-            ? syncJson('COOLDOWN', chats: [chatJson(1)])
-            : pageJson([chatJson(1)]),
-      );
+      return ok(pageJson([chatJson(1)]));
     });
   });
 

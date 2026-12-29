@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/feel/feel.dart';
+import '../../../../core/network/api_failure.dart';
 import '../../../../core/widgets/ami_controls.dart';
 import '../../../../core/widgets/robot_face.dart';
 import '../../application/chat_conversation_controller.dart';
@@ -12,7 +13,7 @@ import '../../data/models/chat_message.dart';
 import '../widgets/chat_error_view.dart';
 import '../widgets/report_message_sheet.dart';
 
-/// Chat đã kết thúc nên không có thao tác làm mới; cuộn lên để xem tin cũ hơn.
+/// Tin mới nhất ở dưới cùng; cuộn lên để xem tin cũ hơn. Nút trên góc để xem lời vừa nói.
 class ChatConversationScreen extends StatefulWidget {
   const ChatConversationScreen({
     required this.deviceId,
@@ -33,6 +34,7 @@ class ChatConversationScreen extends StatefulWidget {
 
 class _ChatConversationScreenState extends State<ChatConversationScreen> {
   final _face = RobotFaceController();
+  final _conversation = GlobalKey<_ConversationState>();
 
   @override
   void dispose() {
@@ -54,9 +56,20 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
           height: 40,
           child: RobotFace(controller: _face),
         ),
+        actions: [
+          if (id != null)
+            IconButton(
+              key: const Key('chat-conversation-refresh'),
+              tooltip: 'Xem lời vừa nói',
+              onPressed: () => _conversation.currentState?.refreshByHand(),
+              icon: const Icon(Icons.sync_rounded),
+            ),
+          const SizedBox(width: 8),
+        ],
         body: id == null
             ? const Center(child: Text('Không tìm thấy đoạn chat này.'))
             : _Conversation(
+                key: _conversation,
                 conversation: (deviceId: widget.deviceId, chatId: id),
               ),
       ),
@@ -65,7 +78,7 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
 }
 
 class _Conversation extends ConsumerStatefulWidget {
-  const _Conversation({required this.conversation});
+  const _Conversation({required this.conversation, super.key});
 
   final ChatConversationKey conversation;
 
@@ -82,10 +95,108 @@ class _ConversationState extends ConsumerState<_Conversation> {
   /// Chỉ các tin có mặt lúc mở mới nảy ra; tin cuộn tới sau thì hiện luôn.
   bool _isEntering = true;
 
+  /// Còn chạy là vừa bấm làm mới chưa tới 3 giây.
+  Timer? _cooldown;
+  late final AppLifecycleListener _lifecycle;
+
+  // Đang đọc tin cũ thì tin mới không được làm nhảy chỗ đang xem: tin [_anchorId] làm mốc số 0 của
+  // vùng cuộn, tin mới hơn nằm ở phía âm. null là mốc ở tin mới nhất.
+  static const _bottomKey = ValueKey('messages-bottom');
+  static const _anchorKey = ValueKey('messages-anchor');
+  static const double _bottomGap = 16;
+  final _tileContexts = <int, BuildContext>{};
+  int? _anchorId;
+
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
+    _lifecycle = AppLifecycleListener(
+      onResume: () => unawaited(_refresh(auto: true)),
+    );
+    // Có sẵn trong RAM thì hiện ngay rồi đọc lại; chưa có thì đang tự tải lần đầu.
+    if (ref.read(_provider).hasValue) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _refresh(auto: true));
+    }
+  }
+
+  Future<void> refreshByHand() async {
+    if (!ref.read(_provider).hasValue) return;
+    if (_cooldown?.isActive ?? false) return _showMessage('Vừa cập nhật');
+    _cooldown = Timer(const Duration(seconds: 3), () {});
+    await _refresh(auto: false);
+  }
+
+  Future<void> _refresh({required bool auto}) async {
+    if (!mounted) return;
+    try {
+      final hasChanged = await ref.read(_provider.notifier).refresh();
+      if (!mounted || hasChanged == null) return;
+      if (hasChanged) {
+        RobotFaceScope.maybeOf(context)
+            ?.talk(const Duration(milliseconds: 1100));
+      } else if (!auto) {
+        _showMessage('Chưa có gì mới');
+      }
+    } on ApiFailure catch (failure) {
+      if (!mounted) return;
+      if (failure.statusCode == 404) return _leave();
+      if (auto) return;
+      Feel.play(FeelEvent.error);
+      _showMessage(failure.message);
+    }
+  }
+
+  /// Chat đã bị xóa, hoặc robot đã bị gỡ, trên điện thoại khác.
+  void _leave() {
+    final route = ModalRoute.of(context);
+    final navigator = Navigator.of(context);
+    _showMessage('Cuộc trò chuyện này không còn nữa');
+    ref.invalidate(_provider);
+    navigator.popUntil((r) => r == route || r.isFirst); // bảng đang mở, nếu có
+    if (route != null && route.isCurrent) unawaited(navigator.maybePop());
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// Gọi ngay trước khi vẽ nội dung mới, lúc các tin cũ còn nằm trên màn hình.
+  void _holdPosition(
+    ChatConversationState? previous,
+    ChatConversationState? next,
+  ) {
+    if (previous == null || next == null || !_scrollController.hasClients) {
+      return;
+    }
+    final position = _scrollController.position;
+    if (position.extentBefore <= 0) {
+      if (_anchorId != null) {
+        _anchorId = null;
+        position.correctPixels(0);
+      }
+      return;
+    }
+    final viewport = position.context.storageContext.findRenderObject();
+    if (viewport is! RenderBox) return;
+    final contents = {for (final m in next.items) m.messageId: m.content};
+    _tileContexts.removeWhere((_, context) => !context.mounted);
+    for (final message in previous.items) {
+      // Tin đang dài thêm không làm mốc được.
+      if (contents[message.messageId] != message.content) continue;
+      final tile = _tileContexts[message.messageId]?.findRenderObject();
+      if (tile is! RenderBox || !tile.attached || !tile.hasSize) continue;
+      final bottom = tile
+          .localToGlobal(Offset(0, tile.size.height), ancestor: viewport)
+          .dy;
+      final gap = viewport.size.height - bottom;
+      if (gap < 0 || bottom <= 0) continue;
+      _anchorId = message.messageId;
+      position.correctPixels(-gap);
+      return;
+    }
   }
 
   /// Robot mấp máy miệng một chút lúc nội dung vừa hiện.
@@ -97,6 +208,8 @@ class _ConversationState extends ConsumerState<_Conversation> {
 
   @override
   void dispose() {
+    _cooldown?.cancel();
+    _lifecycle.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -113,7 +226,8 @@ class _ConversationState extends ConsumerState<_Conversation> {
   void _fillScreen() {
     if (!mounted) return;
     if (!_scrollController.hasClients ||
-        _scrollController.position.maxScrollExtent <= 0) {
+        _scrollController.position.maxScrollExtent <=
+            _scrollController.position.minScrollExtent) {
       unawaited(ref.read(_provider.notifier).loadOlder());
     }
   }
@@ -133,6 +247,10 @@ class _ConversationState extends ConsumerState<_Conversation> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(
+      _provider,
+      (previous, next) => _holdPosition(previous?.value, next.value),
+    );
     final conversation = ref.watch(_provider);
     final data = conversation.value;
     // Đang có nội dung thì giữ trên màn hình, kể cả khi tải lại hoặc tải lại bị lỗi.
@@ -162,30 +280,76 @@ class _ConversationState extends ConsumerState<_Conversation> {
     if (_isEntering && messages.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _finishEntering());
     }
-    final hasFooter = data.isLoadingOlder || data.loadOlderError != null;
-    return ListView.builder(
+    final anchor = _anchorId == null
+        ? -1
+        : messages.indexWhere((message) => message.messageId == _anchorId);
+    Widget tile(int index) => _buildTile(data, messages, index);
+
+    return CustomScrollView(
       key: const Key('chat-conversation-messages'),
       controller: _scrollController,
       reverse: true,
-      padding: EdgeInsets.fromLTRB(
-        16,
-        8,
-        16,
-        16 + MediaQuery.paddingOf(context).bottom,
-      ),
-      itemCount: messages.length + (hasFooter ? 1 : 0),
-      itemBuilder: (context, index) {
-        if (index < messages.length) {
-          final message = messages[index];
-          final older = index + 1 < messages.length
-              ? messages[index + 1]
-              : null;
-          // Còn tin cũ hơn chưa tải thì chưa biết đây có phải tin đầu ngày không.
-          final startsDay = older == null
-              ? !data.hasMore
-              : !_isSameDay(older.createdAt, message.createdAt);
-          return Column(
-            key: ValueKey(message.messageId),
+      center: anchor < 0 ? _bottomKey : _anchorKey,
+      slivers: [
+        SliverToBoxAdapter(
+          key: _bottomKey,
+          child: SizedBox(
+            height: _bottomGap + MediaQuery.paddingOf(context).bottom,
+          ),
+        ),
+        if (anchor >= 0)
+          // Nằm trước mốc nên xếp ngược từ mốc xuống dưới.
+          SliverList.builder(
+            itemCount: anchor,
+            itemBuilder: (_, index) => tile(anchor - 1 - index),
+          ),
+        SliverList.builder(
+          key: _anchorKey,
+          itemCount: messages.length - (anchor < 0 ? 0 : anchor),
+          itemBuilder: (_, index) => tile(index + (anchor < 0 ? 0 : anchor)),
+        ),
+        if (data.isLoadingOlder)
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+          )
+        else if (data.loadOlderError != null)
+          SliverToBoxAdapter(
+            child: TextButton(
+              onPressed: () =>
+                  ref.read(_provider.notifier).loadOlder(retry: true),
+              child: Text(
+                'Chưa tải được tin cũ hơn: ${data.loadOlderError} '
+                'Chạm để thử lại.',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+        const SliverToBoxAdapter(child: SizedBox(height: 8)),
+      ],
+    );
+  }
+
+  Widget _buildTile(
+    ChatConversationState data,
+    List<ChatMessage> messages,
+    int index,
+  ) {
+    final message = messages[index];
+    final older = index + 1 < messages.length ? messages[index + 1] : null;
+    // Còn tin cũ hơn chưa tải thì chưa biết đây có phải tin đầu ngày không.
+    final startsDay = older == null
+        ? !data.hasMore
+        : !_isSameDay(older.createdAt, message.createdAt);
+    return Builder(
+      key: ValueKey(message.messageId),
+      builder: (context) {
+        _tileContexts[message.messageId] = context;
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(
             children: [
               if (startsDay) _DayLabel(message.createdAt),
               _MessageBubble(
@@ -195,20 +359,6 @@ class _ConversationState extends ConsumerState<_Conversation> {
                 onReport: message.isUser ? null : () => _report(message),
               ),
             ],
-          );
-        }
-        if (data.isLoadingOlder) {
-          return const Padding(
-            padding: EdgeInsets.all(16),
-            child: Center(child: CircularProgressIndicator()),
-          );
-        }
-        return TextButton(
-          onPressed: () => ref.read(_provider.notifier).loadOlder(retry: true),
-          child: Text(
-            'Chưa tải được tin cũ hơn: ${data.loadOlderError} '
-            'Chạm để thử lại.',
-            textAlign: TextAlign.center,
           ),
         );
       },
