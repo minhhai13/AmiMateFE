@@ -159,7 +159,10 @@ void main() {
     await app.openChat(9);
     said = 'Vì ánh sáng xanh bị tán xạ nhiều hơn.';
     await tester.tap(refreshButton);
-    await tester.pumpAndSettle();
+    // Không pumpAndSettle: robot chớp mắt ngẫu nhiên có thể kéo quá 3 giây chờ của nút.
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
     expect(find.text(said), findsOneWidget);
     expect(find.text('Vì ánh sáng xanh'), findsNothing);
     expect(find.byKey(const Key('message-2')), findsOneWidget);
@@ -185,6 +188,109 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Máy chủ bận.'), findsOneWidget);
     expect(find.text('Tin 3'), findsOneWidget);
+  });
+
+  Map<String, Object?> saidAgo(int id, Duration ago, {String? content}) => {
+    ...messageJson(id, content: content ?? 'Tin $id'),
+    'createdAt': DateTime.now().toUtc().subtract(ago).toIso8601String(),
+  };
+
+  testWidgets('a conversation still going updates itself every second', (
+    tester,
+  ) async {
+    var items = [saidAgo(1, const Duration(seconds: 5))];
+    final api = FakeApi((_) => ok(pageJson(items)));
+    final app = ChatTestApp(tester, api);
+    await app.start();
+    await app.openChat(9);
+
+    items = [saidAgo(2, Duration.zero, content: 'Chào'), ...items];
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Chào').hitTestable(), findsOneWidget);
+
+    items = [
+      saidAgo(2, Duration.zero, content: 'Chào bạn nhé'),
+      ...items.skip(1),
+    ];
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Chào bạn nhé'), findsOneWidget);
+
+    // Lỗi mạng giữa chừng thì im lặng rồi tự thử tiếp.
+    api.handler = (_) => failure(503, 'Máy chủ bận.');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.byType(SnackBar), findsNothing);
+    items = [saidAgo(3, Duration.zero), ...items];
+    api.handler = (_) => ok(pageJson(items));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Tin 3'), findsOneWidget);
+
+    // Tự cập nhật không tính vào 3 giây chờ của nút bấm.
+    await tester.tap(refreshButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Chưa có gì mới'), findsOneWidget);
+    await app.back();
+  });
+
+  testWidgets('a finished conversation does not update itself', (tester) async {
+    final api = FakeApi(
+      (_) => ok(pageJson([saidAgo(1, const Duration(minutes: 4))])),
+    );
+    final app = ChatTestApp(tester, api);
+    await app.start();
+    await app.openChat(9);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(api.calls, [messages]);
+  });
+
+  testWidgets('no self update when leaving, in background, or still waiting', (
+    tester,
+  ) async {
+    final items = [saidAgo(1, Duration.zero)];
+    final api = FakeApi((_) => ok(pageJson(items)));
+    final app = ChatTestApp(tester, api);
+    await app.start();
+    await app.openChat(9);
+
+    final slow = Completer<FakeReply>();
+    api.handler = (_) => slow.future;
+    api.requests.clear();
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(api.calls, [messages]); // lần trước chưa xong thì không gọi chồng
+    api.handler = (_) => ok(pageJson(items));
+    slow.complete(ok(pageJson(items)));
+    await tester.pumpAndSettle();
+
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    api.requests.clear();
+    await tester.pump(const Duration(seconds: 3));
+    expect(api.calls, isEmpty);
+    for (final state in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pumpAndSettle();
+    expect(api.calls, isNotEmpty);
+
+    await app.back();
+    api.requests.clear();
+    await tester.pump(const Duration(seconds: 3));
+    expect(api.calls, isEmpty);
   });
 
   testWidgets('chat deleted elsewhere closes the screen', (tester) async {

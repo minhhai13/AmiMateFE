@@ -13,7 +13,8 @@ import '../../data/models/chat_message.dart';
 import '../widgets/chat_error_view.dart';
 import '../widgets/report_message_sheet.dart';
 
-/// Tin mới nhất ở dưới cùng; cuộn lên để xem tin cũ hơn. Nút trên góc để xem lời vừa nói.
+/// Tin mới nhất ở dưới cùng; cuộn lên để xem tin cũ hơn. Cuộc đang nói tự cập nhật; nút trên góc để
+/// tự tay xem lời vừa nói.
 class ChatConversationScreen extends StatefulWidget {
   const ChatConversationScreen({
     required this.deviceId,
@@ -95,6 +96,10 @@ class _ConversationState extends ConsumerState<_Conversation> {
   /// Chỉ các tin có mặt lúc mở mới nảy ra; tin cuộn tới sau thì hiện luôn.
   bool _isEntering = true;
 
+  /// Robot tự ngắt sau 2 phút im lặng, nên tin mới nhất cũ hơn mức này là cuộc đã xong.
+  static const _liveWindow = Duration(minutes: 3);
+  late final Timer _live;
+
   /// Còn chạy là vừa bấm làm mới chưa tới 3 giây.
   Timer? _cooldown;
   late final AppLifecycleListener _lifecycle;
@@ -114,10 +119,22 @@ class _ConversationState extends ConsumerState<_Conversation> {
     _lifecycle = AppLifecycleListener(
       onResume: () => unawaited(_refresh(auto: true)),
     );
+    _live = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (_isLive) unawaited(_refresh(auto: true));
+    });
     // Có sẵn trong RAM thì hiện ngay rồi đọc lại; chưa có thì đang tự tải lần đầu.
     if (ref.read(_provider).hasValue) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _refresh(auto: true));
     }
+  }
+
+  /// Đang mở trước mắt người dùng và robot vừa nói xong chưa lâu.
+  bool get _isLive {
+    final appState = WidgetsBinding.instance.lifecycleState;
+    if (appState != null && appState != AppLifecycleState.resumed) return false;
+    final newest = ref.read(_provider).value?.items.firstOrNull;
+    return newest != null &&
+        DateTime.now().difference(newest.createdAt) < _liveWindow;
   }
 
   Future<void> refreshByHand() async {
@@ -208,6 +225,7 @@ class _ConversationState extends ConsumerState<_Conversation> {
 
   @override
   void dispose() {
+    _live.cancel();
     _cooldown?.cancel();
     _lifecycle.dispose();
     _scrollController.dispose();
